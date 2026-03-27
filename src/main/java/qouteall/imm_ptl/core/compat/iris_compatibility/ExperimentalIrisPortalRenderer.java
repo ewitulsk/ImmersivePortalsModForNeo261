@@ -57,7 +57,7 @@ public class ExperimentalIrisPortalRenderer extends PortalRenderer {
     public void onBeginIrisTranslucentRendering(Matrix4f modelView) {
         // Iris's buffers are deferred, changing a render layer won't cause it to draw
         // TODO switch to a separate buffer source for Iris
-        client.renderBuffers().bufferSource().endBatch();
+        client().renderBuffers().bufferSource().endBatch();
         
         doPortalRendering(modelView);
         
@@ -78,11 +78,11 @@ public class ExperimentalIrisPortalRenderer extends PortalRenderer {
     
     @Override
     public void prepareRendering() {
-        if (!IPPortingLibCompat.getIsStencilEnabled(client.getMainRenderTarget())) {
-            IPPortingLibCompat.setIsStencilEnabled(client.getMainRenderTarget(), true);
+        if (!IPPortingLibCompat.getIsStencilEnabled(client().getMainRenderTarget())) {
+            IPPortingLibCompat.setIsStencilEnabled(client().getMainRenderTarget(), true);
         }
         
-        client.getMainRenderTarget().bindWrite(false);
+        client().getMainRenderTarget().bindWrite(false);
         
         GL11.glClearStencil(0);
         GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
@@ -100,7 +100,7 @@ public class ExperimentalIrisPortalRenderer extends PortalRenderer {
     protected void restoreDepthOfPortalViewArea(
         Portal portal, Matrix4f modelView
     ) {
-        client.getMainRenderTarget().bindWrite(false);
+        client().getMainRenderTarget().bindWrite(false);
         
         setStencilStateForWorldRendering();
         
@@ -164,7 +164,7 @@ public class ExperimentalIrisPortalRenderer extends PortalRenderer {
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
         
-        client.getProfiler().popPush("render_portal_total");
+        client().getProfiler().popPush("render_portal_total");
         renderPortals(modelView);
     }
     
@@ -217,13 +217,13 @@ public class ExperimentalIrisPortalRenderer extends PortalRenderer {
         
         int outerPortalStencilValue = PortalRendering.getPortalLayer();
         
-        client.getProfiler().push("render_view_area");
+        client().getProfiler().push("render_view_area");
         
         boolean anySamplePassed = PortalRenderInfo.renderAndDecideVisibility(portal, () -> {
             renderPortalViewAreaToStencil(portal, modelView);
         });
         
-        client.getProfiler().pop();
+        client().getProfiler().pop();
         
         if (!anySamplePassed) {
             setStencilStateForWorldRendering();
@@ -235,9 +235,9 @@ public class ExperimentalIrisPortalRenderer extends PortalRenderer {
         int thisPortalStencilValue = outerPortalStencilValue + 1;
         
         if (!portal.isFuseView()) {
-            client.getProfiler().push("clear_depth_of_view_area");
+            client().getProfiler().push("clear_depth_of_view_area");
             clearDepthOfThePortalViewArea(portal);
-            client.getProfiler().pop();
+            client().getProfiler().pop();
         }
         
         setStencilStateForWorldRendering();

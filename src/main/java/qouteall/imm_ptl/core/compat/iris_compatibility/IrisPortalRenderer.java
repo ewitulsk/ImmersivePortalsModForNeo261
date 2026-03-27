@@ -99,10 +99,10 @@ public class IrisPortalRenderer extends PortalRenderer {
             deferredFb.fb.unbindWrite();
         }
     
-        IPPortingLibCompat.setIsStencilEnabled(client.getMainRenderTarget(), false);
+        IPPortingLibCompat.setIsStencilEnabled(client().getMainRenderTarget(), false);
         
         // Iris now use vanilla framebuffer's depth
-        client.getMainRenderTarget().bindWrite(false);
+        client().getMainRenderTarget().bindWrite(false);
     }
     
     private void updateNeedsPortalRendering() {
@@ -118,7 +118,7 @@ public class IrisPortalRenderer extends PortalRenderer {
     private void doMainRenderings(Matrix4f modelView) {
         CHelper.checkGlError();
         
-        RenderTarget mcFrameBuffer = client.getMainRenderTarget();
+        RenderTarget mcFrameBuffer = client().getMainRenderTarget();
         int portalLayer = PortalRendering.getPortalLayer();
         
         if (portalRenderingNeeded) {
@@ -222,7 +222,7 @@ public class IrisPortalRenderer extends PortalRenderer {
             return;
         }
         
-        RenderTarget mainFrameBuffer = client.getMainRenderTarget();
+        RenderTarget mainFrameBuffer = client().getMainRenderTarget();
         mainFrameBuffer.bindWrite(true);
         
         deferredFbs[0].fb.blitToScreen(mainFrameBuffer.viewWidth, mainFrameBuffer.viewHeight);
@@ -248,7 +248,7 @@ public class IrisPortalRenderer extends PortalRenderer {
         PortalRendering.pushPortalLayer(portal);
         
         // this is important
-        client.getMainRenderTarget().bindWrite(true);
+        client().getMainRenderTarget().bindWrite(true);
         
         renderPortalContent(portal);
         

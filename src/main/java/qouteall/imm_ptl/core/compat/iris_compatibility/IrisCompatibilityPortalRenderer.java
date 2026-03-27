@@ -41,7 +41,7 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
     
     @Override
     public boolean replaceFrameBufferClearing() {
-        client.getMainRenderTarget().bindWrite(false);
+        client().getMainRenderTarget().bindWrite(false);
         
         return false;
     }
@@ -75,11 +75,11 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
         deferredBuffer.fb.clear(Minecraft.ON_OSX);
         
         IPPortingLibCompat.setIsStencilEnabled(
-            client.getMainRenderTarget(), false
+            client().getMainRenderTarget(), false
         );
         
         // Iris now use vanilla framebuffer's depth
-        client.getMainRenderTarget().bindWrite(false);
+        client().getMainRenderTarget().bindWrite(false);
     }
     
     protected void doRenderPortal(Portal portal, Matrix4f modelView) {
@@ -92,7 +92,7 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
             return;
         }
         
-        client.getMainRenderTarget().bindWrite(true);
+        client().getMainRenderTarget().bindWrite(true);
         
         PortalRendering.pushPortalLayer(portal);
         
@@ -107,7 +107,7 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
             deferredBuffer.fb.bindWrite(true);
             MyRenderHelper.drawPortalAreaWithFramebuffer(
                 portal,
-                client.getMainRenderTarget(),
+                client().getMainRenderTarget(),
                 modelView,
                 RenderSystem.getProjectionMatrix()
             );
@@ -115,7 +115,7 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
         else {
             deferredBuffer.fb.bindWrite(true);
             MyRenderHelper.drawScreenFrameBuffer(
-                client.getMainRenderTarget(),
+                client().getMainRenderTarget(),
                 true, true
             );
         }
@@ -124,7 +124,7 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
         
         RenderSystem.colorMask(true, true, true, true);
         
-        client.getMainRenderTarget().bindWrite(true);
+        client().getMainRenderTarget().bindWrite(true);
     }
     
     @Override
@@ -170,11 +170,11 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
         
         // save the main framebuffer to deferredBuffer
         IPIrisHelper.newCopyDepthStencil(
-            client.getMainRenderTarget(),
+            client().getMainRenderTarget(),
             deferredBuffer.fb
         );
         IPIrisHelper.copyColor(
-            client.getMainRenderTarget(),
+            client().getMainRenderTarget(),
             deferredBuffer.fb
         );
 //        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, client.getMainRenderTarget().frameBufferId);
@@ -190,7 +190,7 @@ public class IrisCompatibilityPortalRenderer extends PortalRenderer {
         
         renderPortals(passingModelView);
         
-        RenderTarget mainFrameBuffer = client.getMainRenderTarget();
+        RenderTarget mainFrameBuffer = client().getMainRenderTarget();
         mainFrameBuffer.bindWrite(true);
         
         MyRenderHelper.drawScreenFrameBuffer(
