@@ -821,7 +821,7 @@ public class PortalWandInteraction {
             return;
         }
         
-        Portal portal = Portal.ENTITY_TYPE.create(player.level());
+        Portal portal = Portal.ENTITY_TYPE.create(player.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         assert portal != null;
         
         portal.readPortalDataFromNbt(copyingSession.portalData);
