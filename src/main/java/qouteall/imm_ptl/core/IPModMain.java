@@ -2,7 +2,7 @@ package qouteall.imm_ptl.core;
 
 import com.mojang.logging.LogUtils;
 import de.nick1st.imm_ptl.networking.Payloads;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.IEventBus;
@@ -141,7 +141,7 @@ public class IPModMain {
         registerBlocks(registerHelper::register);
     }
 
-    public static void registerBlocks(BiConsumer<Identifier, PortalPlaceholderBlock> regFunc) {
+    public static void registerBlocks(BiConsumer<ResourceLocation, PortalPlaceholderBlock> regFunc) {
         regFunc.accept(
             McHelper.newResourceLocation("immersive_portals", "nether_portal_block"),
             PortalPlaceholderBlock.instance
@@ -152,7 +152,7 @@ public class IPModMain {
         registerEntityTypes(registerHelper::register);
     }
 
-    public static void registerEntityTypes(BiConsumer<Identifier, EntityType<?>> regFunc) {
+    public static void registerEntityTypes(BiConsumer<ResourceLocation, EntityType<?>> regFunc) {
 
         regFunc.accept(
             McHelper.newResourceLocation("immersive_portals", "portal"),

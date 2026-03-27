@@ -9,7 +9,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -150,26 +150,26 @@ public class CHelper {
      * If still missing, return null.
      */
     @Nullable
-    public static Identifier getDimensionIconPath(ResourceKey<Level> dimension) {
-        Identifier dimensionId = dimension.location();
-        
-        Identifier dimIconPath = Identifier.fromNamespaceAndPath(
+    public static ResourceLocation getDimensionIconPath(ResourceKey<Level> dimension) {
+        ResourceLocation dimensionId = dimension.location();
+
+        ResourceLocation dimIconPath = ResourceLocation.fromNamespaceAndPath(
             dimensionId.getNamespace(),
             "textures/dimension/" + dimensionId.getPath() + ".png"
         );
-        
+
         Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(dimIconPath);
-        
+
         if (resource.isEmpty()) {
             LOGGER.info("Cannot load texture {}", dimIconPath);
-            
-            Identifier modIconLocation = O_O.getModIconLocation(dimensionId.getNamespace());
-            
+
+            ResourceLocation modIconLocation = O_O.getModIconLocation(dimensionId.getNamespace());
+
             if (modIconLocation == null) {
                 return null;
             }
-            
-            Identifier modIconPath = McHelper.newResourceLocation(
+
+            ResourceLocation modIconPath = McHelper.newResourceLocation(
                 modIconLocation.getNamespace(),
                 modIconLocation.getPath()
             );

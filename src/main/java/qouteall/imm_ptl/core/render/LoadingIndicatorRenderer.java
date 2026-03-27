@@ -5,7 +5,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
 
 /**
@@ -32,7 +32,7 @@ public class LoadingIndicatorRenderer extends EntityRenderer<LoadingIndicatorEnt
     }
 
     @Override
-    public Identifier getTextureLocation(LoadingIndicatorRenderState state) {
+    public ResourceLocation getTextureLocation(LoadingIndicatorRenderState state) {
         return null;
     }
 

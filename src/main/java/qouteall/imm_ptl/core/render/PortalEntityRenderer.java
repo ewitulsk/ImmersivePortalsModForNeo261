@@ -7,7 +7,7 @@ import net.minecraft.client.renderer.RenderTypes;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import qouteall.imm_ptl.core.IPCGlobal;
@@ -77,7 +77,7 @@ public class PortalEntityRenderer extends EntityRenderer<Portal, PortalEntityRen
     }
 
     @Override
-    public Identifier getTextureLocation(PortalRenderState state) {
+    public ResourceLocation getTextureLocation(PortalRenderState state) {
         return null;
     }
 }
