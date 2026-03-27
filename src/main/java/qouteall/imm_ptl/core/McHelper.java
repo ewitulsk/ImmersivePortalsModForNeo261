@@ -389,7 +389,7 @@ public class McHelper {
     
     
     public static Portal copyEntity(Portal portal) {
-        Portal newPortal = ((Portal) portal.getType().create(portal.level()));
+        Portal newPortal = ((Portal) portal.getType().create(portal.level(), net.minecraft.world.entity.EntitySpawnReason.LOAD));
         
         Validate.notNull(newPortal);
         

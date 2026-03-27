@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.RenderTypes;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -67,7 +67,7 @@ public class PortalEntityRenderer extends EntityRenderer<Portal, PortalEntityRen
         }
 
         if (state.shouldRenderDebugMesh) {
-            VertexConsumer lineVertexConsumer = bufferSource.getBuffer(RenderType.lines());
+            VertexConsumer lineVertexConsumer = bufferSource.getBuffer(RenderTypes.lines());
             WireRenderingHelper.renderPortalShapeMeshDebug(
                 matrixStack, lineVertexConsumer, portal
             );
