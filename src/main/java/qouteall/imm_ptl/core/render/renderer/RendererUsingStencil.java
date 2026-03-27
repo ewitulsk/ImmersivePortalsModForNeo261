@@ -50,7 +50,7 @@ public class RendererUsingStencil extends PortalRenderer {
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
         
-        client.getProfiler().popPush("render_portal_total");
+        client().getProfiler().popPush("render_portal_total");
         renderPortals(modelView);
         if (PortalRendering.isRendering()) {
             setStencilStateForWorldRendering();
@@ -82,15 +82,14 @@ public class RendererUsingStencil extends PortalRenderer {
     
     @Override
     public void prepareRendering() {
-        if (!IPPortingLibCompat.getIsStencilEnabled(client.getMainRenderTarget())) {
-            IPPortingLibCompat.setIsStencilEnabled(client.getMainRenderTarget(), true);
+        if (!IPPortingLibCompat.getIsStencilEnabled(client().getMainRenderTarget())) {
+            IPPortingLibCompat.setIsStencilEnabled(client().getMainRenderTarget(), true);
             
-            if (Minecraft.useShaderTransparency()) {
-//                client.worldRenderer.reload();
-            }
+            // Note: Minecraft.useShaderTransparency() may be removed in MC 26.1
+            // Fabulous graphics handling is no longer relevant with the new render pipeline
         }
         
-        client.getMainRenderTarget().bindWrite(false);
+        client().getMainRenderTarget().bindWrite(false);
         
         GL11.glClearStencil(0);
         GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
@@ -123,13 +122,13 @@ public class RendererUsingStencil extends PortalRenderer {
         
         int outerPortalStencilValue = PortalRendering.getPortalLayer();
         
-        client.getProfiler().push("render_view_area");
+        client().getProfiler().push("render_view_area");
         
         boolean anySamplePassed = PortalRenderInfo.renderAndDecideVisibility(portal, () -> {
             renderPortalViewAreaToStencil(portal, modelView);
         });
         
-        client.getProfiler().pop();
+        client().getProfiler().pop();
         
         if (!anySamplePassed) {
             setStencilStateForWorldRendering();
@@ -141,9 +140,9 @@ public class RendererUsingStencil extends PortalRenderer {
         int thisPortalStencilValue = outerPortalStencilValue + 1;
         
         if (!portal.isFuseView()) {
-            client.getProfiler().push("clear_depth_of_view_area");
+            client().getProfiler().push("clear_depth_of_view_area");
             clearDepthOfThePortalViewArea(portal);
-            client.getProfiler().pop();
+            client().getProfiler().pop();
         }
         
         setStencilStateForWorldRendering();

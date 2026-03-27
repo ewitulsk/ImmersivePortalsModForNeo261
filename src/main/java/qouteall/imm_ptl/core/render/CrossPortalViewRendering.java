@@ -23,7 +23,8 @@ import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
 // if view bobbing make the camera go through portal before the actual player go through portal,
 //  it will also render cross-portal
 public class CrossPortalViewRendering {
-    public static final Minecraft client = Minecraft.getInstance();
+    // Lazy-initialized: Minecraft instance may not exist during mod loading in MC 26.1
+    private static Minecraft client() { return Minecraft.getInstance(); }
     
     // if rendered, return true
     public static boolean renderCrossPortalView() {
@@ -31,7 +32,7 @@ public class CrossPortalViewRendering {
             return false;
         }
         
-        Entity cameraEntity = client.cameraEntity;
+        Entity cameraEntity = client().cameraEntity;
         
         Camera camera1 = new Camera();
         float cameraY = ((IECamera) RenderStates.originalCamera).ip_getCameraY();
@@ -39,7 +40,7 @@ public class CrossPortalViewRendering {
         ((IECamera) camera1).ip_setCameraY(cameraY, lastCameraY);
         Camera camera = camera1;
         camera.setup(
-            client.level, cameraEntity,
+            client().level, cameraEntity,
             isThirdPerson(),
             isFrontView(),
             RenderStates.getPartialTick()
@@ -52,7 +53,7 @@ public class CrossPortalViewRendering {
         Vec3 physicalPlayerHeadPos = ClientTeleportationManager.getPlayerEyePos(RenderStates.getPartialTick());
         
         Pair<Portal, Vec3> portalHit = PortalCommand.raytracePortals(
-            client.level, physicalPlayerHeadPos, isometricAdjustedOriginalCameraPos, true
+            client().level, physicalPlayerHeadPos, isometricAdjustedOriginalCameraPos, true
         ).orElse(null);
         
         if (portalHit == null) {
@@ -88,7 +89,7 @@ public class CrossPortalViewRendering {
             .setCameraTransformation(portal.getAdditionalCameraTransformation())
             .setOverwriteCameraTransformation(false)
             .setDescription(null)
-            .setRenderDistance(client.options.getEffectiveRenderDistance())
+            .setRenderDistance(client().options.getEffectiveRenderDistance())
             .setDoRenderHand(false)
             .setEnableViewBobbing(false)
             .build();
@@ -99,11 +100,11 @@ public class CrossPortalViewRendering {
     }
     
     private static boolean isFrontView() {
-        return client.options.getCameraType().isMirrored();
+        return client().options.getCameraType().isMirrored();
     }
     
     private static boolean isThirdPerson() {
-        return !client.options.getCameraType().isFirstPerson();
+        return !client().options.getCameraType().isFirstPerson();
     }
     
     /**
@@ -113,14 +114,14 @@ public class CrossPortalViewRendering {
     private static Vec3 getThirdPersonCameraPos(Vec3 endPos, Portal portal, Vec3 startPos) {
         Vec3 rtStart = portal.transformPoint(startPos);
         Vec3 rtEnd = portal.transformPoint(endPos);
-        assert client.cameraEntity != null;
+        assert client().cameraEntity != null;
         BlockHitResult blockHitResult = portal.getDestinationWorld().clip(
             new ClipContext(
                 rtStart,
                 rtEnd,
                 ClipContext.Block.VISUAL,
                 ClipContext.Fluid.NONE,
-                client.cameraEntity
+                client().cameraEntity
             )
         );
         
@@ -139,13 +140,13 @@ public class CrossPortalViewRendering {
     
     //    private static Vec3d getThirdPersonCameraPos(Portal portalHit, Camera resuableCamera) {
 //        return CHelper.withWorldSwitched(
-//            client.cameraEntity,
+//            client().cameraEntity,
 //            portalHit,
 //            () -> {
 //                World destinationWorld = portalHit.getDestinationWorld();
 //                resuableCamera.update(
 //                    destinationWorld,
-//                    client.cameraEntity,
+//                    client().cameraEntity,
 //                    true,
 //                    isInverseView(),
 //                    RenderStates.tickDelta

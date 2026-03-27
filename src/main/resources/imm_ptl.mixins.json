@@ -1,7 +1,7 @@
 {
   "required": true,
   "package": "qouteall.imm_ptl.core.mixin",
-  "compatibilityLevel": "JAVA_17",
+  "compatibilityLevel": "JAVA_25",
   "plugin": "qouteall.imm_ptl.core.IPMixinPlugin",
   "mixins": [
     "common.MixinClipContext",
@@ -126,8 +126,6 @@
     "client.render.optimization.MixinLevelRenderer_Clouds",
     "client.render.optimization.MixinSectionBufferBuilderPack",
     "client.render.shader.MixinGameRenderer_Shaders",
-    "client.render.shader.MixinProgram",
-    "client.render.shader.MixinShaderInstance",
     "client.sound.MixinClientLevel_Sound",
     "client.sync.IEBlockStatePredictionHandler",
     "client.sync.MixinBlockStatePredictionHandler",

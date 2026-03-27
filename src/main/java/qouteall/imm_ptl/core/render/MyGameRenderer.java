@@ -25,7 +25,6 @@ import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
 import qouteall.imm_ptl.core.CHelper;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.IPCGlobal;
@@ -38,7 +37,6 @@ import qouteall.imm_ptl.core.ducks.IEMinecraftClient;
 import qouteall.imm_ptl.core.ducks.IEParticleManager;
 import qouteall.imm_ptl.core.ducks.IEWorldRenderer;
 import qouteall.imm_ptl.core.miscellaneous.IPVanillaCopy;
-import qouteall.imm_ptl.core.mixin.client.render.IERenderSystem;
 import qouteall.imm_ptl.core.mixin.client.render.IESectionRenderDispatcher;
 import qouteall.imm_ptl.core.render.context_management.DimensionRenderHelper;
 import qouteall.imm_ptl.core.render.context_management.FogRendererContext;
@@ -52,7 +50,8 @@ import java.util.function.Consumer;
 
 //@OnlyIn(Dist.CLIENT)
 public class MyGameRenderer {
-    public static final Minecraft client = Minecraft.getInstance();
+    // Lazy-initialized: Minecraft instance may not exist during mod loading in MC 26.1
+    public static Minecraft client() { return Minecraft.getInstance(); }
     
     private static final LimitedLogger limitedLogger = new LimitedLogger(10);
     
@@ -120,11 +119,11 @@ public class MyGameRenderer {
         boolean doRenderHand
     ) {
         if (!enablePortalCaveCulling) {
-            client.smartCull = false;
+            client().smartCull = false;
         }
         
         if (!PortalRendering.shouldEnableSodiumCaveCulling()) {
-            client.smartCull = false;
+            client().smartCull = false;
         }
         
         ResourceKey<Level> newDimension = newWorld.dimension();
@@ -133,24 +132,24 @@ public class MyGameRenderer {
         
         CHelper.checkGlError();
         
-        IEGameRenderer ieGameRenderer = (IEGameRenderer) client.gameRenderer;
+        IEGameRenderer ieGameRenderer = (IEGameRenderer) client().gameRenderer;
         DimensionRenderHelper helper =
             ClientWorldLoader.getDimensionRenderHelper(newDimension);
         Camera newCamera = new Camera();
         
         // store old state
-        ClientLevel oldWorld = client.level;
-        LevelRenderer oldWorldRenderer = client.levelRenderer;
-        LightTexture oldLightmap = client.gameRenderer.lightTexture();
-        boolean oldNoClip = client.player.noPhysics;
+        ClientLevel oldWorld = client().level;
+        LevelRenderer oldWorldRenderer = client().levelRenderer;
+        LightTexture oldLightmap = client().gameRenderer.lightTexture();
+        boolean oldNoClip = client().player.noPhysics;
         boolean oldDoRenderHand = ieGameRenderer.ip_getDoRenderHand();
         ObjectArrayList<SectionRenderDispatcher.RenderSection> oldChunkInfoList =
             ((IEWorldRenderer) oldWorldRenderer).portal_getChunkInfoList();
-        HitResult oldCrosshairTarget = client.hitResult;
-        Camera oldCamera = client.gameRenderer.getMainCamera();
+        HitResult oldCrosshairTarget = client().hitResult;
+        Camera oldCamera = client().gameRenderer.getMainCamera();
         PostChain oldTransparencyShader = ((IEWorldRenderer) worldRenderer).portal_getTransparencyShader();
         RenderBuffers oldRenderBuffers = ((IEWorldRenderer) worldRenderer).ip_getRenderBuffers();
-        RenderBuffers oldClientRenderBuffers = client.renderBuffers();
+        RenderBuffers oldClientRenderBuffers = client().renderBuffers();
         SectionBufferBuilderPack oldSectionRenderDispatcherFixedBuffers =
             ((IESectionRenderDispatcher) worldRenderer.getSectionRenderDispatcher())
                 .ip_getFixedBuffers();
@@ -158,8 +157,8 @@ public class MyGameRenderer {
         
         // the projection matrix contains view bobbing.
         // the view bobbing is related with scale
-        Matrix4f oldProjectionMatrix = RenderSystem.getProjectionMatrix();
-        Matrix4fStack oldModelViewStack = IERenderSystem.ip_getModelViewStack();
+        Matrix4f oldProjectionMatrix = new Matrix4f(RenderSystem.getProjectionMatrix());
+        Matrix4f oldModelViewMatrix = new Matrix4f(RenderSystem.getModelViewMatrix());
         
         ObjectArrayList<SectionRenderDispatcher.RenderSection> newChunkInfoList =
             VisibleSectionDiscovery.takeList();
@@ -168,21 +167,21 @@ public class MyGameRenderer {
         Object irisPipeline = IrisInterface.invoker.getPipeline(worldRenderer);
         
         // switch (note: it will no longer switch the world that client player is in )
-        ((IEMinecraftClient) client).ip_setWorldRenderer(worldRenderer);
-        client.level = newWorld;
+        ((IEMinecraftClient) client()).ip_setWorldRenderer(worldRenderer);
+        client().level = newWorld;
         ieGameRenderer.ip_setLightmapTextureManager(helper.lightmapTexture);
         
-        client.getBlockEntityRenderDispatcher().level = newWorld;
-        client.player.noPhysics = true;
-        client.gameRenderer.setRenderHand(doRenderHand);
+        client().getBlockEntityRenderDispatcher().level = newWorld;
+        client().player.noPhysics = true;
+        client().gameRenderer.setRenderHand(doRenderHand);
         
         FogRendererContext.swappingManager.pushSwapping(newDimension);
-        ((IEParticleManager) client.particleEngine).ip_setWorld(newWorld);
+        ((IEParticleManager) client().particleEngine).ip_setWorld(newWorld);
         if (BlockManipulationClient.remotePointedDim == newDimension) {
-            client.hitResult = BlockManipulationClient.remoteHitResult;
+            client().hitResult = BlockManipulationClient.remoteHitResult;
         }
         if (!PortalRendering.shouldRenderHitResult()) {
-            client.hitResult = null;
+            client().hitResult = null;
         }
         ieGameRenderer.ip_setCamera(newCamera);
         
@@ -191,7 +190,7 @@ public class MyGameRenderer {
             newRenderBuffers = acquireRenderBuffersObject();
             if (newRenderBuffers != null) {
                 ((IEWorldRenderer) worldRenderer).ip_setRenderBuffers(newRenderBuffers);
-                ((IEMinecraftClient) client).ip_setRenderBuffers(newRenderBuffers);
+                ((IEMinecraftClient) client()).ip_setRenderBuffers(newRenderBuffers);
                 
                 /*
                   the vanilla buffer pack may be used by {@link net.minecraft.client.renderer.MultiBufferSource.BufferSource}
@@ -206,7 +205,7 @@ public class MyGameRenderer {
                 // draw the content in the buffers,
                 // to avoid messing with content in the portals
                 // TODO it may draw with wrong stencil func here
-                client.renderBuffers().bufferSource().endBatch();
+                client().renderBuffers().bufferSource().endBatch();
             }
         }
         
@@ -215,8 +214,7 @@ public class MyGameRenderer {
         
         ((IEWorldRenderer) worldRenderer).portal_setTransparencyShader(null);
         
-        IERenderSystem.ip_setModelViewStack(new Matrix4fStack(16));
-        RenderSystem.applyModelViewMatrix();
+        RenderSystem.getModelViewMatrix().identity();
 
         IrisInterface.invoker.setPipeline(worldRenderer, null);
         
@@ -227,26 +225,26 @@ public class MyGameRenderer {
         
         //invoke rendering
         invokeWrapper.accept(() -> {
-            client.getProfiler().push("render_portal_content");
-            client.gameRenderer.renderLevel(
-                client.getTimer()
+            client().getProfiler().push("render_portal_content");
+            client().gameRenderer.renderLevel(
+                client().getTimer()
             );
-            client.getProfiler().pop();
+            client().getProfiler().pop();
         });
         
         SodiumInterface.invoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
         
         //recover
         
-        ((IEMinecraftClient) client).ip_setWorldRenderer(oldWorldRenderer);
-        client.level = oldWorld;
+        ((IEMinecraftClient) client()).ip_setWorldRenderer(oldWorldRenderer);
+        client().level = oldWorld;
         ieGameRenderer.ip_setLightmapTextureManager(oldLightmap);
-        client.getBlockEntityRenderDispatcher().level = oldWorld;
-        client.player.noPhysics = oldNoClip;
-        client.gameRenderer.setRenderHand(oldDoRenderHand);
+        client().getBlockEntityRenderDispatcher().level = oldWorld;
+        client().player.noPhysics = oldNoClip;
+        client().gameRenderer.setRenderHand(oldDoRenderHand);
         
-        ((IEParticleManager) client.particleEngine).ip_setWorld(oldWorld);
-        client.hitResult = oldCrosshairTarget;
+        ((IEParticleManager) client().particleEngine).ip_setWorld(oldWorld);
+        client().hitResult = oldCrosshairTarget;
         ieGameRenderer.ip_setCamera(oldCamera);
         
         ((IEWorldRenderer) worldRenderer).portal_setTransparencyShader(oldTransparencyShader);
@@ -257,7 +255,7 @@ public class MyGameRenderer {
         VisibleSectionDiscovery.returnList(newChunkInfoList);
         
         ((IEWorldRenderer) worldRenderer).ip_setRenderBuffers(oldRenderBuffers);
-        ((IEMinecraftClient) client).ip_setRenderBuffers(oldClientRenderBuffers);
+        ((IEMinecraftClient) client()).ip_setRenderBuffers(oldClientRenderBuffers);
         ((IESectionRenderDispatcher) worldRenderer.getSectionRenderDispatcher())
             .ip_setFixedBuffers(oldSectionRenderDispatcherFixedBuffers);
         if (newRenderBuffers != null) {
@@ -266,22 +264,21 @@ public class MyGameRenderer {
         
         ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
         
-        client.gameRenderer.resetProjectionMatrix(oldProjectionMatrix);
-        IERenderSystem.ip_setModelViewStack(oldModelViewStack);
-        RenderSystem.applyModelViewMatrix();
+        client().gameRenderer.resetProjectionMatrix(oldProjectionMatrix);
+        RenderSystem.getModelViewMatrix().set(oldModelViewMatrix);
 
         IrisInterface.invoker.setPipeline(worldRenderer, irisPipeline);
         
-        client.getEntityRenderDispatcher()
+        client().getEntityRenderDispatcher()
             .prepare(
-                client.level,
+                client().level,
                 oldCamera,
-                client.crosshairPickEntity
+                client().crosshairPickEntity
             );
         
         CHelper.checkGlError();
         
-        client.smartCull = true;
+        client().smartCull = true;
     }
     
     /**
@@ -289,16 +286,16 @@ public class MyGameRenderer {
      */
     @IPVanillaCopy
     public static void resetFogState() {
-        Camera camera = client.gameRenderer.getMainCamera();
-        float g = client.gameRenderer.getRenderDistance();
+        Camera camera = client().gameRenderer.getMainCamera();
+        float g = client().gameRenderer.getRenderDistance();
         
         Vec3 cameraPos = camera.getPosition();
         double x = cameraPos.x();
         double y = cameraPos.y();
         double z = cameraPos.z();
         
-        boolean isFoggy = client.level.effects().isFoggyAt(Mth.floor(x), Mth.floor(y)) ||
-            client.gui.getBossOverlay().shouldCreateWorldFog();
+        boolean isFoggy = client().level.effects().isFoggyAt(Mth.floor(x), Mth.floor(y)) ||
+            client().gui.getBossOverlay().shouldCreateWorldFog();
         
         FogRenderer.setupFog(
             camera, FogRenderer.FogMode.FOG_TERRAIN, Math.max(g, 32.0F), isFoggy, RenderStates.getPartialTick()
@@ -308,11 +305,11 @@ public class MyGameRenderer {
     
     public static void updateFogColor() {
         FogRenderer.setupColor(
-            client.gameRenderer.getMainCamera(),
+            client().gameRenderer.getMainCamera(),
             RenderStates.getPartialTick(),
-            client.level,
-            client.options.getEffectiveRenderDistance(),
-            client.gameRenderer.getDarkenWorldAmount(RenderStates.getPartialTick())
+            client().level,
+            client().options.getEffectiveRenderDistance(),
+            client().gameRenderer.getDarkenWorldAmount(RenderStates.getPartialTick())
         );
     }
     
@@ -321,7 +318,7 @@ public class MyGameRenderer {
      */
     @IPVanillaCopy
     public static void resetDiffuseLighting() {
-        ClientLevel world = client.level;
+        ClientLevel world = client().level;
         assert world != null;
         if (world.effects().constantAmbientLight()) {
             Lighting.setupNetherLevel();

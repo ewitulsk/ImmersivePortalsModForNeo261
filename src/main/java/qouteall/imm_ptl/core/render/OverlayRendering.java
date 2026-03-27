@@ -147,14 +147,14 @@ public class OverlayRendering {
             
             for (BakedQuad quad : quads) {
                 SodiumInterface.invoker.markSpriteActive(quad.getSprite());
+                // In MC 26.1, BakedQuad has explicit vertex fields instead of int[].
+                // Use the simplified putBulkData overload.
                 buffer.putBulkData(
                     matrixStack.last(),
                     quad,
-                    new float[]{1.0F, 1.0F, 1.0F, 1.0F},
                     1.0f, 1.0f, 1.0f, (float) overlay.opacity(),
-                    new int[]{14680304, 14680304, 14680304, 14680304},//packed light value
-                    OverlayTexture.NO_OVERLAY,
-                    true
+                    14680304,//packed light value
+                    OverlayTexture.NO_OVERLAY
                 );
             }
             

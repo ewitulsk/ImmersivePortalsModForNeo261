@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client().player.LocalPlayer;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Tuple;
 import net.minecraft.world.phys.Vec3;
@@ -38,13 +38,14 @@ public class TransformationManager {
     private static long interpolationStartTime = 0;
     private static long interpolationEndTime = 1;
     
-    public static final Minecraft client = Minecraft.getInstance();
+    // Lazy-initialized: Minecraft instance may not exist during mod loading in MC 26.1
+    private static Minecraft client() { return Minecraft.getInstance(); }
     
     public static boolean isIsometricView = false;
     public static float isometricViewLength = 50;
     
     public static DQuaternion getPlayerCameraRotation() {
-        LocalPlayer player = client.player;
+        LocalPlayer player = client().player;
         if (player == null) {
             return DQuaternion.identity;
         }
@@ -136,7 +137,7 @@ public class TransformationManager {
         Portal portal
     ) {
         if (portal.getRotation() != null) {
-            LocalPlayer player = client.player;
+            LocalPlayer player = client().player;
             
             // finalRot = rawCameraRotation * gravity * animationDelta * portalRot
             
@@ -228,12 +229,12 @@ public class TransformationManager {
     }
     
     private static void updateCamera(Minecraft client) {
-        Camera camera = client.gameRenderer.getMainCamera();
+        Camera camera = client().gameRenderer.getMainCamera();
         camera.setup(
-            client.level,
-            client.player,
-            !client.options.getCameraType().isFirstPerson(),
-            client.options.getCameraType().isMirrored(),
+            client().level,
+            client().player,
+            !client().options.getCameraType().isFirstPerson(),
+            client().options.getCameraType().isMirrored(),
             RenderStates.getPartialTick()
         );
     }
@@ -256,8 +257,8 @@ public class TransformationManager {
     
     // https://docs.microsoft.com/en-us/windows/win32/opengl/glortho
     public static Matrix4f getIsometricProjection() {
-        int w = client.getWindow().getWidth();
-        int h = client.getWindow().getHeight();
+        int w = client().getWindow().getWidth();
+        int h = client().getWindow().getHeight();
         
         float wView = (isometricViewLength / h) * w;
         
@@ -290,19 +291,19 @@ public class TransformationManager {
             isometricViewLength = viewLength;
             isIsometricView = true;
             
-            client.smartCull = false;
+            client().smartCull = false;
         }
         
         public static void disableIsometricView() {
             isIsometricView = false;
             
-            client.smartCull = true;
+            client().smartCull = true;
         }
     }
     
     // isometric is equivalent to the camera being in infinitely far place
     public static Vec3 getIsometricAdjustedCameraPos() {
-        Camera camera = client.gameRenderer.getMainCamera();
+        Camera camera = client().gameRenderer.getMainCamera();
         return getIsometricAdjustedCameraPos(camera);
     }
     
@@ -314,7 +315,7 @@ public class TransformationManager {
         }
         
         Quaternionf rotation = camera.rotation();
-        Vector3f vec = new Vector3f(0, 0, client.options.getEffectiveRenderDistance() * -10);
+        Vector3f vec = new Vector3f(0, 0, client().options.getEffectiveRenderDistance() * -10);
         rotation.transform(vec);
         
         return cameraPos.add(vec.x(), vec.y(), vec.z());

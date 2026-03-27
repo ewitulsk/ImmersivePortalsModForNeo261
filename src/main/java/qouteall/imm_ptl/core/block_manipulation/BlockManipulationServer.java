@@ -259,10 +259,6 @@ public class BlockManipulationServer {
         
         ItemStack itemStack = player.getItemInHand(hand);
         
-        if (!itemStack.isItemEnabled(world.enabledFeatures())) {
-            return;
-        }
-        
         BlockPos blockPos = blockHitResult.getBlockPos();
         Direction direction = blockHitResult.getDirection();
         player.resetLastActionTime();
@@ -279,7 +275,7 @@ public class BlockManipulationServer {
                 hand,
                 blockHitResult
             );
-            if (actionResult.shouldSwing()) {
+            if (actionResult.wasSwing()) {
                 player.swing(hand, true);
             }
         }

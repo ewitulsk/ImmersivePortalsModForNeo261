@@ -88,7 +88,7 @@ public class RenderStates {
     ) {
         ClientWorldLoader.initializeIfNeeded();
         
-        Entity cameraEntity = MyRenderHelper.client.cameraEntity;
+        Entity cameraEntity = MyRenderHelper.client().cameraEntity;
         
         if (cameraEntity == null) {
             return;
@@ -113,7 +113,7 @@ public class RenderStates {
         updateViewBobbingFactor(cameraEntity);
         
         basicProjectionMatrix = null;
-        originalCamera = MyRenderHelper.client.gameRenderer.getMainCamera();
+        originalCamera = MyRenderHelper.client().gameRenderer.getMainCamera();
         
         updateIsLaggy();
         
@@ -144,7 +144,7 @@ public class RenderStates {
         else {
             if (lastPortalRenderInfos.size() > 10) {
                 if (ClientPerformanceMonitor.getAverageFps() < 8 || ClientPerformanceMonitor.getMinimumFps() < 6) {
-                    MyRenderHelper.client.gui.setOverlayMessage(
+                    MyRenderHelper.client().gui.setOverlayMessage(
                         Component.translatable("imm_ptl.laggy"),
                         false
                     );

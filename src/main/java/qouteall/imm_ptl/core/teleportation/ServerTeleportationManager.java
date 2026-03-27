@@ -113,7 +113,7 @@ public class ServerTeleportationManager {
         if (entity.isRemoved()) {
             return;
         }
-        if (!entity.canChangeDimensions(entity.level(), portal.getDestinationWorld())) {
+        if (!entity.canChangeDimensions()) {
             return;
         }
         if (isJustTeleported(entity, 1)) {
@@ -637,7 +637,7 @@ public class ServerTeleportationManager {
         if (recreateEntity) {
             Entity oldEntity = entity;
             Entity newEntity;
-            newEntity = entity.getType().create(toWorld);
+            newEntity = entity.getType().create(toWorld, net.minecraft.world.entity.EntitySpawnReason.LOAD);
             if (newEntity == null) {
                 return oldEntity;
             }
@@ -685,7 +685,7 @@ public class ServerTeleportationManager {
         
         Entity oldEntity = entity;
         Entity newEntity;
-        newEntity = entity.getType().create(toWorld);
+        newEntity = entity.getType().create(toWorld, net.minecraft.world.entity.EntitySpawnReason.LOAD);
         Validate.isTrue(newEntity != null);
         
         newEntity.restoreFrom(oldEntity);

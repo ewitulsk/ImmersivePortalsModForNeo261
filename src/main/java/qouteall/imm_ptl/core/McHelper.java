@@ -21,7 +21,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
@@ -83,12 +83,12 @@ public class McHelper {
     
     public static final Placeholder placeholder = new Placeholder();
 
-    public static ResourceLocation newResourceLocation(String a, String b) {
-        return ResourceLocation.fromNamespaceAndPath(a, b);
+    public static Identifier newResourceLocation(String a, String b) {
+        return Identifier.fromNamespaceAndPath(a, b);
     }
 
-    public static ResourceLocation newResourceLocation(String a) {
-        return ResourceLocation.parse(a);
+    public static Identifier newResourceLocation(String a) {
+        return Identifier.parse(a);
     }
 
     @Deprecated
@@ -236,7 +236,7 @@ public class McHelper {
     public static int getPlayerLoadDistance(ServerPlayer player) {
         assert player.getServer() != null;
         int loadDistanceOnServer = getLoadDistanceOnServer(player.getServer());
-        return Mth.clamp(player.requestedViewDistance(), 2, loadDistanceOnServer);
+        return Mth.clamp(player.clientViewDistance(), 2, loadDistanceOnServer);
     }
     
     public static void setPosAndLastTickPos(
@@ -315,7 +315,7 @@ public class McHelper {
         vehicle.setPos(newVehiclePos.x(), newVehiclePos.y(), newVehiclePos.z());
         vehicle.lerpTo(
             newVehiclePos.x(), newVehiclePos.y(), newVehiclePos.z(),
-            vehicle.getYRot(), vehicle.getXRot(), 0
+            vehicle.getYRot(), vehicle.getXRot()
         );
         
         McHelper.setPosAndLastTickPos(
@@ -330,7 +330,7 @@ public class McHelper {
         ResourceKey<Level> dimension,
         int x, int z
     ) {
-        ChunkHolder chunkHolder_ = getIEChunkMap(dimension).ip_getChunkHolder(ChunkPos.asLong(x, z));
+        ChunkHolder chunkHolder_ = getIEChunkMap(dimension).ip_getChunkHolder(ChunkPos.pack(x, z));
         if (chunkHolder_ == null) {
             return null;
         }
@@ -340,7 +340,7 @@ public class McHelper {
     public static LevelChunk getServerChunkIfPresent(
         ServerLevel world, int x, int z
     ) {
-        ChunkHolder chunkHolder_ = ((IEChunkMap) world.getChunkSource().chunkMap).ip_getChunkHolder(ChunkPos.asLong(x, z));
+        ChunkHolder chunkHolder_ = ((IEChunkMap) world.getChunkSource().chunkMap).ip_getChunkHolder(ChunkPos.pack(x, z));
         if (chunkHolder_ == null) {
             return null;
         }
@@ -415,9 +415,8 @@ public class McHelper {
     
     public static MutableComponent getLinkText(String link) {
         return Component.literal(link).withStyle(
-            style -> style.withClickEvent(new ClickEvent(
-                ClickEvent.Action.OPEN_URL, link
-            )).withUnderlined(true)
+            style -> style.withClickEvent(ClickEvent.openUrl(link))
+                .withUnderlined(true)
         );
     }
     
@@ -744,7 +743,7 @@ public class McHelper {
     }
     
     
-    public static ResourceLocation dimensionTypeId(ResourceKey<Level> dimType) {
+    public static Identifier dimensionTypeId(ResourceKey<Level> dimType) {
         return dimType.location();
     }
     
@@ -838,9 +837,9 @@ public class McHelper {
      */
     public static void spawnServerEntity(Entity entity) {
         Validate.isTrue(!entity.level().isClientSide());
-        
-        boolean spawned = entity.level().addFreshEntity(entity);
-        
+
+        boolean spawned = ((ServerLevel) entity.level()).addFreshEntity(entity);
+
         if (!spawned) {
             LOGGER.error("Failed to spawn {} {}", entity, entity.level());
         }
@@ -897,7 +896,7 @@ public class McHelper {
         );
     }
     
-    public static String readTextResource(ResourceLocation identifier) {
+    public static String readTextResource(Identifier identifier) {
         String result = null;
         try {
             InputStream inputStream =

@@ -204,7 +204,7 @@ public class ImmPtlChunkTickets {
             if (!resultNow.isSuccess()) {
                 LOGGER.error(
                     "Chunk loading failure {} {} {}",
-                    world, new ChunkPos(chunkPos)
+                    world, ChunkPos.unpack(chunkPos)
                 );
             }
             
@@ -226,7 +226,7 @@ public class ImmPtlChunkTickets {
                         waitingForLoading.add(chunkPos);
                     }
                     else {
-                        LOGGER.warn("Chunk {} is not in the queue", new ChunkPos(chunkPos));
+                        LOGGER.warn("Chunk {} is not in the queue", ChunkPos.unpack(chunkPos));
                     }
                 }
             }
@@ -238,7 +238,7 @@ public class ImmPtlChunkTickets {
             return;
         }
         
-        ChunkPos chunkPosObj = new ChunkPos(chunkPos);
+        ChunkPos chunkPosObj = ChunkPos.unpack(chunkPos);
         distanceManager.addRegionTicket(
             TICKET_TYPE, chunkPosObj, getLoadingRadius(), chunkPosObj
         );
@@ -267,7 +267,7 @@ public class ImmPtlChunkTickets {
                     .remove(chunkPos);
                 
                 if (!pendingTicketAdding) {
-                    ChunkPos chunkPosObj = new ChunkPos(chunkPos);
+                    ChunkPos chunkPosObj = ChunkPos.unpack(chunkPos);
                     distanceManager.removeRegionTicket(
                         TICKET_TYPE, chunkPosObj, getLoadingRadius(), chunkPosObj
                     );

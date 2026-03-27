@@ -62,7 +62,8 @@ public abstract class PortalRenderer {
         }
     }
     
-    public static final Minecraft client = Minecraft.getInstance();
+    // Lazy-initialized: Minecraft instance may not exist during mod loading in MC 26.1
+    public static Minecraft client() { return Minecraft.getInstance(); }
     
     public abstract void onBeforeTranslucentRendering(Matrix4f modelView);
     
@@ -94,7 +95,7 @@ public abstract class PortalRenderer {
                 RenderSystem.getProjectionMatrix()
             );
             
-            Vec3 cameraPos = client.gameRenderer.getMainCamera().getPosition();
+            Vec3 cameraPos = client().gameRenderer.getMainCamera().getPosition();
             frustum.prepare(cameraPos.x, cameraPos.y, cameraPos.z);
             
             return frustum;
@@ -102,7 +103,7 @@ public abstract class PortalRenderer {
         
         ObjectArrayList<Portal> renderables = new ObjectArrayList<>();
         
-        ClientLevel world = client.level;
+        ClientLevel world = client().level;
         assert world != null;
         List<Portal> globalPortals = GlobalPortalStorage.getGlobalPortals(world);
         for (Portal globalPortal : globalPortals) {
@@ -178,7 +179,7 @@ public abstract class PortalRenderer {
     }
     
     public static double getRenderRange() {
-        double range = client.options.getEffectiveRenderDistance() * 16;
+        double range = client().options.getEffectiveRenderDistance() * 16;
         if (RenderStates.isLaggy || IPGlobal.reducedPortalRendering) {
             range = 16;
         }
@@ -233,7 +234,7 @@ public abstract class PortalRenderer {
     }
     
     private static int getPortalRenderDistance(Portal portal) {
-        int mcRenderDistance = client.options.getEffectiveRenderDistance();
+        int mcRenderDistance = client().options.getEffectiveRenderDistance();
         
         if (portal.getScale() > 2) {
             double radiusBlocks = portal.getDestAreaRadiusEstimation() * 1.4;

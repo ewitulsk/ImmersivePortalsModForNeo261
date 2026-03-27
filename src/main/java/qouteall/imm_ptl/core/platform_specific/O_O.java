@@ -17,7 +17,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLLoader;
-import net.neoforged.fml.loading.FMLPaths;
+// FMLPaths removed in 21.9 - use FMLLoader.getCurrent().getGameDir()
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.apache.maven.artifact.versioning.ArtifactVersion;
@@ -57,7 +57,7 @@ public class O_O {
     }
     
     public static Path getGameDir() {
-        return FMLPaths.GAMEDIR.get();
+        return FMLLoader.getCurrent().getGameDir();
     }
     
     private static final BlockState obsidianState = Blocks.OBSIDIAN.defaultBlockState();
@@ -81,7 +81,7 @@ public class O_O {
     }
     
     public static boolean isDedicatedServer() {
-        return FMLEnvironment.dist == Dist.DEDICATED_SERVER;
+        return FMLEnvironment.getDist() == Dist.DEDICATED_SERVER;
     }
     
     public static void postPortalSpawnEventForge(PortalGenInfo info) {
@@ -261,6 +261,6 @@ public class O_O {
     }
     
     public static boolean isDevEnv() {
-        return !FMLEnvironment.production;
+        return !FMLEnvironment.isProduction();
     }
 }

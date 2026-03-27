@@ -18,7 +18,6 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -191,7 +190,7 @@ public class ImmPtlChunkTracking {
             ImmPtlChunkTickets ticketInfo = ImmPtlChunkTickets.get(world);
 
             chunkLoader.foreachChunkPos((dim, x, z, distanceToSource) -> {
-                long chunkPos = ChunkPos.asLong(x, z);
+                long chunkPos = ChunkPos.pack(x, z);
                 var records =
                         chunkRecordMap.computeIfAbsent(chunkPos, k -> new Object2ObjectOpenHashMap<>());
 
@@ -260,13 +259,13 @@ public class ImmPtlChunkTracking {
 
                     if (shouldRemove) {
                         if (record.isLoadedToPlayer) {
-                            EventHooks.fireChunkUnWatch(player, new ChunkPos(record.chunkPos), player.getServer().getLevel(record.dimension));
+                            NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.ChunkWatchEvent.UnWatch(player, ChunkPos.unpack(record.chunkPos), player.getServer().getLevel(record.dimension)));
                             player.connection.send(
                                     PacketRedirection.createRedirectedMessage(
                                             player.getServer(),
                                             record.dimension,
                                             new ClientboundForgetLevelChunkPacket(
-                                                    new ChunkPos(record.chunkPos)
+                                                    ChunkPos.unpack(record.chunkPos)
                                             )
                                     )
                             );
@@ -348,7 +347,7 @@ public class ImmPtlChunkTracking {
             chunkLoader.foreachChunkPos(new ChunkLoader.ChunkPosConsumer() {
                 @Override
                 public void consume(ResourceKey<Level> dimension, int x, int z, int distanceToSource) {
-                    long chunkPos = ChunkPos.asLong(x, z);
+                    long chunkPos = ChunkPos.pack(x, z);
                     dimTicketManager.markForLoading(chunkPos, distanceToSource, generationCounter);
                     set.add(chunkPos);
                 }
@@ -405,7 +404,7 @@ public class ImmPtlChunkTracking {
             int x, int z,
             Predicate<PlayerWatchRecord> predicate
     ) {
-        long chunkPos = ChunkPos.asLong(x, z);
+        long chunkPos = ChunkPos.pack(x, z);
 
         var recordMap = getDimChunkWatchRecords(dimension).get(chunkPos);
         if (recordMap == null) {
@@ -495,7 +494,7 @@ public class ImmPtlChunkTracking {
     public static Object2ObjectOpenHashMap<ServerPlayer, PlayerWatchRecord> getWatchRecordForChunk(
             ResourceKey<Level> dimension, int x, int z
     ) {
-        return getDimChunkWatchRecords(dimension).get(ChunkPos.asLong(x, z));
+        return getDimChunkWatchRecords(dimension).get(ChunkPos.pack(x, z));
     }
 
     public static void forceRemovePlayer(ServerPlayer oldPlayer) {
@@ -508,7 +507,7 @@ public class ImmPtlChunkTracking {
                 PlayerWatchRecord rec = records.remove(oldPlayer);
                 if (rec != null) {
                     PacketRedirection.sendRedirectedMessage(
-                            oldPlayer, dim, new ClientboundForgetLevelChunkPacket(new ChunkPos(chunkPos))
+                            oldPlayer, dim, new ClientboundForgetLevelChunkPacket(ChunkPos.unpack(chunkPos))
                     );
                 }
 
@@ -531,7 +530,7 @@ public class ImmPtlChunkTracking {
         map.forEach((chunkPos, records) -> {
             var unloadPacket = PacketRedirection.createRedirectedMessage(
                     server,
-                    dim, new ClientboundForgetLevelChunkPacket(new ChunkPos(chunkPos))
+                    dim, new ClientboundForgetLevelChunkPacket(ChunkPos.unpack(chunkPos))
             );
             for (PlayerWatchRecord record : records.values()) {
                 if (record.isValid && record.isLoadedToPlayer) {
@@ -578,7 +577,7 @@ public class ImmPtlChunkTracking {
         ImmPtlChunkTickets dimTicketManager = ImmPtlChunkTickets.get(world);
 
         chunkLoader.foreachChunkPos((dim, x, z, distanceToSource) -> {
-            dimTicketManager.markForLoading(ChunkPos.asLong(x, z), distanceToSource, generationCounter);
+            dimTicketManager.markForLoading(ChunkPos.pack(x, z), distanceToSource, generationCounter);
         });
     }
 
@@ -618,8 +617,8 @@ public class ImmPtlChunkTracking {
     }
 
     public static void syncBlockUpdateToClientImmediately(ServerLevel world, IntBox box) {
-        ChunkPos lowPos = new ChunkPos(box.l);
-        ChunkPos highPos = new ChunkPos(box.h);
+        ChunkPos lowPos = ChunkPos.containing(box.l);
+        ChunkPos highPos = ChunkPos.containing(box.h);
 
         // flush pending-sending chunks
         Set<ServerPlayer> playersViewingRegion = new HashSet<>();
@@ -645,7 +644,7 @@ public class ImmPtlChunkTracking {
 
         for (int x = lowPos.x; x <= highPos.x; x++) {
             for (int z = lowPos.z; z <= highPos.z; z++) {
-                long chunkPosLong = ChunkPos.asLong(x, z);
+                long chunkPosLong = ChunkPos.pack(x, z);
 
                 ChunkHolder chunkHolder = chunkMap.ip_getChunkHolder(chunkPosLong);
                 if (chunkHolder != null) {

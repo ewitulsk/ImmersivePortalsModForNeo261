@@ -41,7 +41,7 @@ public abstract class ImmPtlNetworkingClient {
         }
         else {
             // spawn new portal
-            Entity entity = syncPacket.entityType().create(world);
+            Entity entity = syncPacket.entityType().create(world, net.minecraft.world.entity.EntitySpawnReason.LOAD);
             Validate.notNull(entity, "Entity type is null");
 
             if (!(entity instanceof Portal portal)) {
@@ -51,7 +51,6 @@ public abstract class ImmPtlNetworkingClient {
 
             entity.setId(syncPacket.id());
             entity.setUUID(syncPacket.uuid());
-            entity.syncPacketPositionCodec(syncPacket.x(), syncPacket.y(), syncPacket.z());
             entity.moveTo(syncPacket.x(), syncPacket.y(), syncPacket.z());
 
             portal.readPortalDataFromNbt(syncPacket.extraData());

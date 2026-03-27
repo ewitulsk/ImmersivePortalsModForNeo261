@@ -168,7 +168,7 @@ public class ImmPtlViewArea extends ViewArea {
     }
 
     public RenderSection provideBuiltChunkByChunkPos(int cx, int cy, int cz) {
-        Column column = provideColumn(ChunkPos.asLong(cx, cz));
+        Column column = provideColumn(ChunkPos.pack(cx, cz));
         int offsetChunkY = Mth.clamp(
                 cy - McHelper.getMinSectionY(level), 0, McHelper.getYSectionNumber(level) - 1
         );
@@ -195,7 +195,7 @@ public class ImmPtlViewArea extends ViewArea {
                 Validate.isTrue(px % 16 == 0);
                 Validate.isTrue(pz % 16 == 0);
 
-                Column column = provideColumn(ChunkPos.asLong(px >> 4, pz >> 4));
+                Column column = provideColumn(ChunkPos.pack(px >> 4, pz >> 4));
 
                 for (int offsetCy = 0; offsetCy < this.sectionGridSizeY; ++offsetCy) {
                     int index = this.getChunkIndex(cx, offsetCy, cz);
@@ -230,7 +230,7 @@ public class ImmPtlViewArea extends ViewArea {
                 Validate.isTrue(px % 16 == 0);
                 Validate.isTrue(pz % 16 == 0);
 
-                long sectionPos = ChunkPos.asLong(px >> 4, pz >> 4);
+                long sectionPos = ChunkPos.pack(px >> 4, pz >> 4);
 
                 func.accept(sectionPos);
             }
@@ -390,7 +390,7 @@ public class ImmPtlViewArea extends ViewArea {
     public boolean isRegionActive(int cxStart, int czStart, int cxEnd, int czEnd) {
         for (int cx = cxStart; cx <= cxEnd; cx++) {
             for (int cz = czStart; cz <= czEnd; cz++) {
-                if (columnMap.containsKey(ChunkPos.asLong(cx, cz))) {
+                if (columnMap.containsKey(ChunkPos.pack(cx, cz))) {
                     return true;
                 }
             }
@@ -400,7 +400,7 @@ public class ImmPtlViewArea extends ViewArea {
     }
 
     public void onChunkUnload(int sectionX, int sectionZ) {
-        long sectionPos = ChunkPos.asLong(sectionX, sectionZ);
+        long sectionPos = ChunkPos.pack(sectionX, sectionZ);
         Column column = columnMap.get(sectionPos);
         if (column != null) {
             for (RenderSection builtChunk : column.sections) {
@@ -455,7 +455,7 @@ public class ImmPtlViewArea extends ViewArea {
             return null;
         }
 
-        long l = ChunkPos.asLong(cx, cz);
+        long l = ChunkPos.pack(cx, cz);
         Column column = provideColumn(l);
 
         column.mark = timeMark;
@@ -471,7 +471,7 @@ public class ImmPtlViewArea extends ViewArea {
             return null;
         }
 
-        long l = ChunkPos.asLong(cx, cz);
+        long l = ChunkPos.pack(cx, cz);
         Column column = columnMap.get(l);
 
         if (column == null) {

@@ -1,10 +1,12 @@
 package qouteall.imm_ptl.core.platform_specific;
 
-import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
@@ -21,7 +23,19 @@ public class IPModEntry {
 
     public static final String MODID = "immersive_portals_core";
 
-    public IPModEntry(IEventBus modEventBus) {
+    public IPModEntry(IEventBus modEventBus, ModContainer container) {
+        // Register NeoForge config specs
+        container.registerConfig(ModConfig.Type.CLIENT, IPConfig.CLIENT_SPEC);
+        container.registerConfig(ModConfig.Type.COMMON, IPConfig.COMMON_SPEC);
+
+        // Listen for config load/reload events
+        modEventBus.addListener(ModConfigEvent.Loading.class, event -> {
+            IPModMain.onConfigLoaded();
+        });
+        modEventBus.addListener(ModConfigEvent.Reloading.class, event -> {
+            IPModMain.onConfigLoaded();
+        });
+
         modEventBus.addListener(RegisterEvent.class, registerEvent ->
                 registerEvent.register(BuiltInRegistries.ENTITY_TYPE.key(), IPModMain::registerEntityTypesForge));
         modEventBus.addListener(RegisterEvent.class, registerEvent ->
@@ -29,7 +43,7 @@ public class IPModEntry {
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, IPModEntryClient::initPortalRenderers);
         modEventBus.addListener(FMLDedicatedServerSetupEvent.class, event -> new IPModEntryDedicatedServer().onInitializeServer());
 
-        if (FMLEnvironment.dist.isClient()) {
+        if (FMLEnvironment.getDist().isClient()) {
             new IPModEntryClient().onInitializeClient(modEventBus);
         }
 
@@ -44,13 +58,6 @@ public class IPModEntry {
         IPModMain.init(eventBus);
         RequiemCompat.init();
 
-// @Nick1st Neo moved
-//        IPModMain.registerEntityTypes(
-//            (id, entityType) -> Registry.register(BuiltInRegistries.ENTITY_TYPE, id, entityType)
-//        );
-//
-//        IPModMain.registerBlocks((id, obj) -> Registry.register(BuiltInRegistries.BLOCK, id, obj));
-        
         if (ModList.get().isLoaded("dimthread")) {
             O_O.isDimensionalThreadingPresent = true;
             Helper.log("Dimensional Threading is present");
@@ -58,7 +65,7 @@ public class IPModEntry {
         else {
             Helper.log("Dimensional Threading is not present");
         }
-        
+
         if (ModList.get().isLoaded("gravity_changer_q")) {
             GravityChangerInterface.invoker = new GravityChangerInterface.OnGravityChangerPresent();
             Helper.log("Gravity API is present");
@@ -66,7 +73,7 @@ public class IPModEntry {
         else {
             Helper.log("Gravity API is not present");
         }
-        
+
     }
-    
+
 }

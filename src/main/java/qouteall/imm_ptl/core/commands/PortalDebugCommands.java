@@ -22,7 +22,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.util.SortedArraySet;
-import net.minecraft.util.profiling.ActiveProfiler;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -59,7 +58,7 @@ import qouteall.q_misc_util.MiscHelper;
 import qouteall.q_misc_util.api.McRemoteProcedureCall;
 import qouteall.q_misc_util.my_util.MyTaskList;
 
-import java.time.Duration;
+
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -151,8 +150,8 @@ public class PortalDebugCommands {
                 .then(Commands.argument("ms", IntegerArgumentType.integer())
                     .executes(context -> {
                         int ms = IntegerArgumentType.getInteger(context, "ms");
-                        ActiveProfiler.WARNING_TIME_NANOS = Duration.ofMillis(ms).toNanos();
-                        
+                        LOGGER.info("Set lag logging threshold to {} ms (note: ActiveProfiler.WARNING_TIME_NANOS no longer available in this MC version)", ms);
+
                         return 0;
                     })
                 )
@@ -242,7 +241,7 @@ public class PortalDebugCommands {
                 .executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
                     
-                    ChunkPos center = new ChunkPos(BlockPos.containing(player.position()));
+                    ChunkPos center = ChunkPos.containing(BlockPos.containing(player.position()));
                     
                     invokeEraseChunk(
                         player.level(), center,
@@ -258,7 +257,7 @@ public class PortalDebugCommands {
                             
                             ServerPlayer player = context.getSource().getPlayerOrException();
                             
-                            ChunkPos center = new ChunkPos(BlockPos.containing(player.position()));
+                            ChunkPos center = ChunkPos.containing(BlockPos.containing(player.position()));
                             
                             invokeEraseChunk(
                                 player.level(), center,
@@ -569,7 +568,7 @@ public class PortalDebugCommands {
             .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
             .executes(context -> {
                 RegistryAccess.Frozen registryAccess = MiscHelper.getServer().registryAccess();
-                Registry<Biome> biomes = registryAccess.registryOrThrow(Registries.BIOME);
+                Registry<Biome> biomes = registryAccess.lookupOrThrow(Registries.BIOME);
                 Map<String, Integer> map = new HashMap<>();
                 for (Map.Entry<ResourceKey<Biome>, Biome> entry : biomes.entrySet()) {
                     String strId = entry.getKey().location().toString();
@@ -591,10 +590,10 @@ public class PortalDebugCommands {
 //            .literal("print_biome_list")
 //            .requires(serverCommandSource -> serverCommandSource.hasPermission(3))
 //            .executes(context -> {
-//                Registry<Biome> biomes = MiscHelper.getServer().registryAccess().registryOrThrow(Registries.BIOME);
+//                Registry<Biome> biomes = MiscHelper.getServer().registryAccess().lookupOrThrow(Registries.BIOME);
 //
 //                StringBuilder builder1 = new StringBuilder();
-//                for (ResourceLocation resourceLocation : biomes.keySet()) {
+//                for (Identifier resourceLocation : biomes.keySet()) {
 //                    builder1.append("\"");
 //                    builder1.append(resourceLocation);
 //                    builder1.append("\",\n");
@@ -686,7 +685,7 @@ public class PortalDebugCommands {
         
         boolean loaded = chunk != null && !(chunk instanceof EmptyLevelChunk);
         
-        long longChunkPos = ChunkPos.asLong(chunkX, chunkZ);
+        long longChunkPos = ChunkPos.pack(chunkX, chunkZ);
         if (loaded) {
             boolean shouldTickEntities =
                 getDistanceManager(world).inEntityTickingRange(longChunkPos);

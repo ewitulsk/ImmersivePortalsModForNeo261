@@ -30,7 +30,7 @@ public class LoadingIndicatorEntity extends Entity {
                 .clientTrackingRange(96)
                 .updateInterval(20);
         builder.dimensions = EntityDimensions.fixed(1, 1);
-        return builder.build("");
+        return builder.build();
     }
     
     private static final EntityDataAccessor<Component> TEXT = SynchedEntityData.defineId(

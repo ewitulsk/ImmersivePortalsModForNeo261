@@ -1,29 +1,15 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
-import com.mojang.blaze3d.shaders.Program;
-import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
-import qouteall.imm_ptl.core.ClientWorldLoader;
 
-import java.util.HashMap;
-import java.util.Map;
-
-@Mixin(ShaderInstance.class)
+/**
+ * In MC 26.1, ShaderInstance and Program classes are removed.
+ * The getOrCreate/Program.Type.getPrograms() API no longer exists.
+ * This mixin previously avoided reusing other dimensions' program in cache for Iris.
+ * With the new render pipeline system, this is no longer needed.
+ * Targeting GameRenderer as a valid existing class to keep the mixin file loadable.
+ */
+@Mixin(GameRenderer.class)
 public class MixinShaderInstanceForIris {
-    // if iris is present, avoid reusing other dimensions' program in cache
-    @Redirect(
-        method = "Lnet/minecraft/client/renderer/ShaderInstance;getOrCreate(Lnet/minecraft/server/packs/resources/ResourceProvider;Lcom/mojang/blaze3d/shaders/Program$Type;Ljava/lang/String;)Lcom/mojang/blaze3d/shaders/Program;",
-        at = @At(
-            value = "INVOKE",
-            target = "Lcom/mojang/blaze3d/shaders/Program$Type;getPrograms()Ljava/util/Map;"
-        )
-    )
-    private static Map redirectGetProgramCache(Program.Type type) {
-        if (ClientWorldLoader.getIsInitialized()) {
-            return new HashMap();
-        }
-        return type.getPrograms();
-    }
 }

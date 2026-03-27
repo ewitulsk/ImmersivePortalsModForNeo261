@@ -51,8 +51,8 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         
         GL11.glDisable(GL11.GL_STENCIL_TEST);
     
-        IPPortingLibCompat.setIsStencilEnabled(client.getMainRenderTarget(), false);
-//        ((IEFrameBuffer) client.getMainRenderTarget()).setIsStencilBufferEnabledAndReload(false);
+        IPPortingLibCompat.setIsStencilEnabled(client().getMainRenderTarget(), false);
+//        ((IEFrameBuffer) client().getMainRenderTarget()).setIsStencilBufferEnabledAndReload(false);
     }
     
     protected void doRenderPortal(
@@ -70,9 +70,9 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         
         PortalRendering.pushPortalLayer(portal);
         
-        RenderTarget oldFrameBuffer = client.getMainRenderTarget();
+        RenderTarget oldFrameBuffer = client().getMainRenderTarget();
         
-        ((IEMinecraftClient) client).ip_setFrameBuffer(secondaryFrameBuffer.fb);
+        ((IEMinecraftClient) client()).ip_setFrameBuffer(secondaryFrameBuffer.fb);
         secondaryFrameBuffer.fb.bindWrite(true);
         
         GlStateManager._clearColor(1, 0, 1, 1);
@@ -85,7 +85,7 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         
         renderPortalContent(portal);
         
-        ((IEMinecraftClient) client).ip_setFrameBuffer(oldFrameBuffer);
+        ((IEMinecraftClient) client()).ip_setFrameBuffer(oldFrameBuffer);
         oldFrameBuffer.bindWrite(true);
         
         PortalRendering.popPortalLayer();

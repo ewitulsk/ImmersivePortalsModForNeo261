@@ -287,10 +287,8 @@ public class IPMcHelper {
         String command
     ) {
         return component.withStyle(
-            style -> style.withClickEvent(new ClickEvent(
-                ClickEvent.Action.RUN_COMMAND,
-                command
-            )).withUnderlined(true)
+            style -> style.withClickEvent(ClickEvent.runCommand(command))
+                .withUnderlined(true)
         );
     }
     

@@ -1,32 +1,14 @@
 package qouteall.imm_ptl.core.mixin.client.render.shader;
 
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.server.packs.resources.ResourceProvider;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import qouteall.imm_ptl.core.render.MyRenderHelper;
 
-import java.util.Map;
-
+/**
+ * In MC 26.1, core shaders and ShaderInstance are removed.
+ * The old reloadShaders/shaders map no longer exists.
+ * Custom rendering now uses RenderPipeline definitions (see IPRenderPipelines).
+ * This mixin is kept as an empty stub for now.
+ */
 @Mixin(GameRenderer.class)
 public class MixinGameRenderer_Shaders {
-    @Shadow
-    @Final
-    private Map<String, ShaderInstance> shaders;
-    
-    @Inject(
-        method = "reloadShaders", at = @At("RETURN")
-    )
-    private void onLoadShaders(ResourceProvider resourceProvider, CallbackInfo ci) {
-        MyRenderHelper.loadShaderSignal.emit(
-            resourceProvider, (shader) -> {
-                shaders.put(shader.getName(), shader);
-            }
-        );
-    }
 }

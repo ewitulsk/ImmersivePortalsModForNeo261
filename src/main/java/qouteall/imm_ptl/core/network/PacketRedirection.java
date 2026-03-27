@@ -14,7 +14,7 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -44,7 +44,7 @@ public class PacketRedirection {
     
     // most game packets sent are redirected, so that payload id will be used very frequently
     // use a short id to reduce packet size
-    public static final ResourceLocation payloadId =
+    public static final Identifier payloadId =
         McHelper.newResourceLocation("i:r");
     
     private static final ThreadLocal<ResourceKey<Level>> serverPacketRedirection =
@@ -232,7 +232,7 @@ public class PacketRedirection {
         // it's a pre-processor
         // that ProtocolInfo will be used by passing RegistryFriendlyByteBuf
         // so only a casting is needed
-        GameProtocols.CLIENTBOUND_TEMPLATE.bind(
+        GameProtocols.CLIENTBOUND.bind(
             argBuf -> ((RegistryFriendlyByteBuf) argBuf)
         );
 
@@ -243,7 +243,7 @@ public class PacketRedirection {
         int dimensionIntId, Packet<? extends ClientGamePacketListener> packet
     ) implements CustomPacketPayload {
         public static final CustomPacketPayload.Type<Payload> TYPE =
-            new Type<>(ResourceLocation.parse(payloadId.toString()));
+            new Type<>(Identifier.parse(payloadId.toString()));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Payload> CODEC =
             StreamCodec.of(

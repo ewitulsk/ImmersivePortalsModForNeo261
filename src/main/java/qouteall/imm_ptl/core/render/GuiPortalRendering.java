@@ -54,11 +54,11 @@ public class GuiPortalRendering {
         
         MyRenderHelper.restoreViewPort();
         
-        RenderTarget mcFb = MyGameRenderer.client.getMainRenderTarget();
+        RenderTarget mcFb = MyGameRenderer.client().getMainRenderTarget();
         
         Validate.isTrue(mcFb != framebuffer);
         
-        ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(framebuffer);
+        ((IEMinecraftClient) MyGameRenderer.client()).ip_setFrameBuffer(framebuffer);
         
         if (!worldRenderInfo.doRenderSky) {
             // pre-clear the framebuffer with 0 alpha, if it doesn't render the sky
@@ -75,7 +75,7 @@ public class GuiPortalRendering {
         
         IPCGlobal.renderer.finishRendering();
         
-        ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(mcFb);
+        ((IEMinecraftClient) MyGameRenderer.client()).ip_setFrameBuffer(mcFb);
         
         mcFb.bindWrite(true);
         
