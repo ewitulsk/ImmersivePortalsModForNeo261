@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core.mixin.client.render;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.world.phys.Vec3;
@@ -32,7 +32,7 @@ public class MixinLevelRenderer_Optional {
         method = "renderSectionLayer",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/RenderType;translucent()Lnet/minecraft/client/renderer/RenderType;",
+            target = "Lnet/minecraft/client/renderer/rendertype/RenderType;translucent()Lnet/minecraft/client/renderer/rendertype/RenderType;",
             ordinal = 0
         ),
         require = 0
@@ -41,16 +41,16 @@ public class MixinLevelRenderer_Optional {
         if (PortalRendering.isRendering()) {
             return null;
         }
-        return RenderType.translucent();
+        return null; // RenderType.translucent() removed in MC 26.1
     }
     
     //the camera position is used for translucent sort
     //avoid messing it
     @Redirect(
-        method = "Lnet/minecraft/client/renderer/LevelRenderer;setupRender(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/culling/Frustum;ZZ)V",
+        method = "Lnet/minecraft/client/renderer/LevelRenderer;cullTerrain(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/culling/Frustum;ZZ)V",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;setCamera(Lnet/minecraft/world/phys/Vec3;)V"
+            target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher;setCameraPosition(Lnet/minecraft/world/phys/Vec3;)V"
         ),
         require = 0
     )
@@ -62,7 +62,7 @@ public class MixinLevelRenderer_Optional {
                 return;
             }
         }
-        chunkBuilder.setCamera(cameraPosition);
+        chunkBuilder.setCameraPosition(cameraPosition); // name matches 26.1
     }
     
     // In MC 26.1, ShaderInstance.apply() is removed.
@@ -70,7 +70,7 @@ public class MixinLevelRenderer_Optional {
 
     // correct the position of updating ViewArea
     @Redirect(
-        method = "setupRender",
+        method = "cullTerrain",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getX()D"),
         require = 0
     )
@@ -83,7 +83,7 @@ public class MixinLevelRenderer_Optional {
     
     // biolerplate
     @Redirect(
-        method = "setupRender",
+        method = "cullTerrain",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getY()D"),
         require = 0
     )
@@ -96,7 +96,7 @@ public class MixinLevelRenderer_Optional {
     
     // biolerplate
     @Redirect(
-        method = "setupRender",
+        method = "cullTerrain",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getZ()D"),
         require = 0
     )

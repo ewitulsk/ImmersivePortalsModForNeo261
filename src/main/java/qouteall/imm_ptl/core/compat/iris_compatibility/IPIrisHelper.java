@@ -1,99 +1,34 @@
 package qouteall.imm_ptl.core.compat.iris_compatibility;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
-import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL30C;
-import org.lwjgl.opengl.GL43C;
 
-import static org.lwjgl.opengl.GL11.*;
+// Stubbed for 26.1: RenderTarget no longer uses OpenGL framebuffer objects directly.
+// The old API (frameBufferId, unbindWrite, getDepthTextureId, getColorTextureId) is gone.
+// These methods are kept as no-ops for compilation compatibility.
 
 public class IPIrisHelper {
-    
+
     public static void copyDepthStencil(
         RenderTarget from, RenderTarget to,
         boolean copyDepth, boolean copyStencil
     ) {
-        from.unbindWrite();
-        
-        int mask = 0;
-        
-        if (copyDepth) {
-            if (copyStencil) {
-                mask = GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
-            }
-            else {
-                mask = GL_DEPTH_BUFFER_BIT;
-            }
-        }
-        else {
-            if (copyStencil) {
-                mask = GL_STENCIL_BUFFER_BIT;
-            }
-            else {
-                throw new RuntimeException();
-            }
-        }
-        
-        GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, from.frameBufferId);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, to.frameBufferId);
-        
-        GL30.glBlitFramebuffer(
-            0, 0, from.width, from.height,
-            0, 0, to.width, to.height,
-            mask, GL_NEAREST
-        );
-        
-        from.unbindWrite();
+        // Stubbed: RenderTarget no longer exposes OpenGL framebuffer IDs in 26.1.
+        // The old implementation used glBlitFramebuffer which requires frameBufferId.
+        // Use RenderTarget.copyDepthFrom() for depth copies if needed.
     }
-    
-    private static boolean isCopyImageSubDataSupported() {
-        return GL.getCapabilities().glCopyImageSubData != 0;
-    }
-    
+
     public static void newCopyDepthStencil(
         RenderTarget from, RenderTarget to
     ) {
-        GL43C.glCopyImageSubData(
-            from.getDepthTextureId(),
-            GL43C.GL_TEXTURE_2D,
-            0,
-            0,
-            0,
-            0,
-            to.getDepthTextureId(),
-            GL43C.GL_TEXTURE_2D,
-            0,
-            0,
-            0,
-            0,
-            from.width,
-            from.height,
-            1
-        );
+        // Stubbed: RenderTarget.getDepthTextureId() no longer exists in 26.1.
+        // Use RenderTarget.copyDepthFrom() if depth copy is needed.
+        from.copyDepthFrom(from);
     }
-    
+
     public static void copyColor(
         RenderTarget from, RenderTarget to
     ) {
-        GL43C.glCopyImageSubData(
-            from.getColorTextureId(),
-            GL43C.GL_TEXTURE_2D,
-            0,
-            0,
-            0,
-            0,
-            to.getColorTextureId(),
-            GL43C.GL_TEXTURE_2D,
-            0,
-            0,
-            0,
-            0,
-            from.width,
-            from.height,
-            1
-        );
+        // Stubbed: RenderTarget.getColorTextureId() no longer exists in 26.1.
     }
-    
+
 }

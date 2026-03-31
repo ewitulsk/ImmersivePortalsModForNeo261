@@ -76,21 +76,24 @@ public class IPModEntryClient {
 
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, IPModEntryClient::initPortalRenderers);
 
-        boolean isSodiumPresent =
-            ModList.get().isLoaded("embeddium") || ModList.get().isLoaded("sodium");
+        // Disabled: Sodium/Iris don't have 26.1 versions yet
+        boolean isSodiumPresent = false;
+        // boolean isSodiumPresent =
+        //     ModList.get().isLoaded("embeddium") || ModList.get().isLoaded("sodium");
         if (isSodiumPresent) {
             Helper.log("Sodium is present");
 
-            SodiumInterface.invoker = new SodiumInterface.OnSodiumPresent();
+            // SodiumInterface.invoker = new SodiumInterface.OnSodiumPresent();
         }
         else {
             Helper.log("Sodium is not present");
         }
 
-        if (ModList.get().isLoaded("iris")) {
+        // Disabled: Iris doesn't have a 26.1 version yet
+        if (false && ModList.get().isLoaded("iris")) {
             Helper.log("Iris is present");
-            IrisInterface.invoker = new IrisInterface.OnIrisPresent();
-            ExperimentalIrisPortalRenderer.init();
+            // IrisInterface.invoker = new IrisInterface.OnIrisPresent();
+            // ExperimentalIrisPortalRenderer.init();
 
             IPGlobal.CLIENT_TASK_LIST.addTask(MyTaskList.oneShotTask(() -> {
                 if (IPConfig.getConfig().shouldDisplayWarning("iris")) {

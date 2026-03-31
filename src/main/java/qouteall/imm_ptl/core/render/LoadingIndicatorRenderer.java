@@ -1,11 +1,11 @@
 package qouteall.imm_ptl.core.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
 
 /**
@@ -32,16 +32,11 @@ public class LoadingIndicatorRenderer extends EntityRenderer<LoadingIndicatorEnt
     }
 
     @Override
-    public ResourceLocation getTextureLocation(LoadingIndicatorRenderState state) {
-        return null;
-    }
-
-    @Override
-    public void render(
+    public void submit(
         LoadingIndicatorRenderState state,
-        PoseStack matrixStack,
-        MultiBufferSource bufferSource,
-        int light
+        PoseStack poseStack,
+        SubmitNodeCollector submitNodeCollector,
+        CameraRenderState camera
     ) {
         // Currently empty - loading indicator text rendering is disabled
     }

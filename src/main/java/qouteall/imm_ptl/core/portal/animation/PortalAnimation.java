@@ -73,7 +73,7 @@ public class PortalAnimation {
         }
         
         if (tag.contains("thisSideAnimations")) {
-            ListTag listTag = tag.getListOrEmpty("thisSideAnimations", 10);
+            ListTag listTag = tag.getListOrEmpty("thisSideAnimations");
             thisSideAnimations = Helper.listTagToList(listTag, PortalAnimationDriver::fromTag);
         }
         else {
@@ -81,7 +81,7 @@ public class PortalAnimation {
         }
 
         if (tag.contains("otherSideAnimations")) {
-            ListTag listTag = tag.getListOrEmpty("otherSideAnimations", 10);
+            ListTag listTag = tag.getListOrEmpty("otherSideAnimations");
             otherSideAnimations = Helper.listTagToList(listTag, PortalAnimationDriver::fromTag);
         }
         else {

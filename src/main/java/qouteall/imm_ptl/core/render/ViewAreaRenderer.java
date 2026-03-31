@@ -1,10 +1,10 @@
 package qouteall.imm_ptl.core.render;
 
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
@@ -16,8 +16,6 @@ import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.q_misc_util.my_util.TriangleConsumer;
-
-import java.util.Objects;
 
 public class ViewAreaRenderer {
 
@@ -36,14 +34,14 @@ public class ViewAreaRenderer {
         }
 
         if (portal.isFuseView() && IPGlobal.maxPortalLayer != 0) {
-            GlStateManager._colorMask(false, false, false, false);
+            GlStateManager._colorMask(0);
         }
         else {
             if (!doModifyColor) {
-                GlStateManager._colorMask(false, false, false, false);
+                GlStateManager._colorMask(0);
             }
             else {
-                GlStateManager._colorMask(true, true, true, true);
+                GlStateManager._colorMask(15);
             }
         }
 
@@ -82,7 +80,6 @@ public class ViewAreaRenderer {
 
         // In MC 26.1, ShaderInstance is removed. Set up matrices directly via RenderSystem.
         RenderSystem.getModelViewMatrix().set(modelViewMatrix);
-        RenderSystem.getProjectionMatrix().set(projectionMatrix);
 
 
         FrontClipping.updateClippingEquationUniformForCurrentShader(false);
@@ -97,7 +94,7 @@ public class ViewAreaRenderer {
         GlStateManager._enableCull();
         CHelper.disableDepthClamp();
 
-        GlStateManager._colorMask(true, true, true, true);
+        GlStateManager._colorMask(15);
         GlStateManager._depthMask(true);
 
         if (shouldReverseCull) {
@@ -135,7 +132,10 @@ public class ViewAreaRenderer {
 
         portal.renderViewAreaMesh(originRelativeToCamera, vertexOutput);
 
-        BufferUploader.draw(Objects.requireNonNull(bufferBuilder.build()));
+        MeshData meshData = bufferBuilder.build();
+        if (meshData != null) {
+            IPRenderPipelines.PORTAL_AREA_RENDER_TYPE.draw(meshData);
+        }
     }
 
     public static void outputTriangle(

@@ -3,7 +3,7 @@ package qouteall.imm_ptl.core.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client().player.LocalPlayer;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Tuple;
 import net.minecraft.world.phys.Vec3;
@@ -220,7 +220,7 @@ public class TransformationManager {
                     Helper.secondToNano(getAnimationDurationSeconds());
             }
             
-            updateCamera(client);
+            updateCamera(client());
         }
     }
     
@@ -229,14 +229,9 @@ public class TransformationManager {
     }
     
     private static void updateCamera(Minecraft client) {
-        Camera camera = client().gameRenderer.getMainCamera();
-        camera.setup(
-            client().level,
-            client().player,
-            !client().options.getCameraType().isFirstPerson(),
-            client().options.getCameraType().isMirrored(),
-            RenderStates.getPartialTick()
-        );
+        // In MC 26.1, Camera no longer has setup().
+        // Camera state is updated via Camera.update(DeltaTracker) during the render loop.
+        // After teleportation rotation changes, the camera will be updated in the next frame.
     }
     
     public static Matrix4f getMirrorTransformation(Vec3 normal) {
@@ -291,13 +286,13 @@ public class TransformationManager {
             isometricViewLength = viewLength;
             isIsometricView = true;
             
-            client().smartCull = false;
+            Minecraft.getInstance().smartCull = false;
         }
         
         public static void disableIsometricView() {
             isIsometricView = false;
             
-            client().smartCull = true;
+            Minecraft.getInstance().smartCull = true;
         }
     }
     
@@ -308,7 +303,7 @@ public class TransformationManager {
     }
     
     public static Vec3 getIsometricAdjustedCameraPos(Camera camera) {
-        Vec3 cameraPos = camera.getPosition();
+        Vec3 cameraPos = camera.position();
         
         if (!isIsometricView) {
             return cameraPos;

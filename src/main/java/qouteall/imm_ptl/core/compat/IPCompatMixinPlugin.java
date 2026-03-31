@@ -24,20 +24,17 @@ public class IPCompatMixinPlugin implements IMixinConfigPlugin {
 
 
         LoadingModList modList = LoadingModList.get();
+        // Disabled: Sodium/Iris/Pehkui don't have 26.1 versions yet
         if (mixinClassName.contains("IrisSodium")) {
-            boolean sodiumLoaded = modList.getModFileById("embeddium") != null || modList.getModFileById("sodium") != null;
-            boolean irisLoaded = modList.getModFileById("iris") != null;
-            return sodiumLoaded && irisLoaded;
+            return false;
         }
-        
+
         if (mixinClassName.contains("Iris")) {
-            boolean irisLoaded = modList.getModFileById("iris") != null;
-            return irisLoaded;
+            return false;
         }
-        
+
         if (mixinClassName.contains("Sodium")) {
-            boolean sodiumLoaded = modList.getModFileById("embeddium") != null || modList.getModFileById("sodium") != null;
-            return sodiumLoaded;
+            return false;
         }
         
         if (mixinClassName.contains("Flywheel")) {

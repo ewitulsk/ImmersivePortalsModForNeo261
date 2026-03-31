@@ -1,29 +1,76 @@
 package qouteall.imm_ptl.core.render;
 
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.CompareOp;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
+
+import java.util.Optional;
+
 /**
- * In MC 26.1, core shader JSON files are removed and replaced with the RenderPipeline system.
- * The mod's custom shaders (portal_area, portal_draw_fb_in_area, blit_screen_noblend,
- * clear_iris_gbuffer) have been converted to use direct GL state management and
- * standard RenderType/RenderSystem APIs instead of custom ShaderInstance objects.
- *
- * The old shaders' functionality is now handled as follows:
- *
- * - blit_screen_noblend: Blits a framebuffer texture to screen without alpha blending.
- *   Now handled by MyRenderHelper.drawFramebufferWithCoordinatesAndDimensions()
- *   using direct RenderSystem calls with blend disabled.
- *
- * - portal_area: Renders the portal area mesh with position+color using model/projection matrices.
- *   Now handled by ViewAreaRenderer using direct RenderSystem matrix setup.
- *
- * - portal_draw_fb_in_area: Draws framebuffer content within the portal area mesh shape.
- *   Now handled by MyRenderHelper.drawPortalAreaWithFramebuffer() using
- *   direct texture binding and matrix setup.
- *
- * - clear_iris_gbuffer: Clears Iris G-buffer attachments with a uniform color.
- *   This is specific to Iris integration and is handled by IrisInterface.
+ * Custom render pipelines for Immersive Portals.
+ * In MC 26.1, the old shader JSON system is replaced with the RenderPipeline system.
  */
 public class IPRenderPipelines {
-    // Marker class. All rendering functionality has been moved to use direct
-    // RenderSystem/GL state management in the respective rendering classes.
-    // See MyRenderHelper, ViewAreaRenderer, and FrontClipping.
+
+    /**
+     * Pipeline for rendering portal area mesh with POSITION_COLOR in TRIANGLES mode.
+     * Uses translucent blending and depth testing (write enabled).
+     * This replaces the old "portal_area" shader.
+     */
+    public static final RenderPipeline PORTAL_AREA = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+        .withLocation("immersive_portals/pipeline/portal_area")
+        .withVertexShader("core/position_color")
+        .withFragmentShader("core/position_color")
+        .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES)
+        .withDepthStencilState(DepthStencilState.DEFAULT)
+        .withCull(true)
+        .build();
+
+    /**
+     * Same as PORTAL_AREA but with no culling for rendering from both sides.
+     */
+    public static final RenderPipeline PORTAL_AREA_NO_CULL = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+        .withLocation("immersive_portals/pipeline/portal_area_no_cull")
+        .withVertexShader("core/position_color")
+        .withFragmentShader("core/position_color")
+        .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES)
+        .withDepthStencilState(DepthStencilState.DEFAULT)
+        .withCull(false)
+        .build();
+
+    /**
+     * Pipeline for screen-filling triangles with POSITION_COLOR.
+     * Used by renderScreenTriangle for clearing/filling the screen with a color.
+     * No depth testing, no culling.
+     */
+    public static final RenderPipeline SCREEN_TRIANGLE = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
+        .withLocation("immersive_portals/pipeline/screen_triangle")
+        .withVertexShader("core/position_color")
+        .withFragmentShader("core/position_color")
+        .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES)
+        .withCull(false)
+        .build();
+
+    /**
+     * RenderType for portal area mesh rendering.
+     */
+    public static final RenderType PORTAL_AREA_RENDER_TYPE = RenderType.create(
+        "imm_ptl_portal_area",
+        RenderSetup.builder(PORTAL_AREA).createRenderSetup()
+    );
+
+    /**
+     * RenderType for screen triangle rendering (no depth, no cull).
+     */
+    public static final RenderType SCREEN_TRIANGLE_RENDER_TYPE = RenderType.create(
+        "imm_ptl_screen_triangle",
+        RenderSetup.builder(SCREEN_TRIANGLE).createRenderSetup()
+    );
 }

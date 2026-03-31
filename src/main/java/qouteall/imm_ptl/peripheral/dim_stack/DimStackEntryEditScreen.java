@@ -296,13 +296,13 @@ public class DimStackEntryEditScreen extends Screen {
         
         super.extractRenderState(guiGraphics, mouseX, mouseY, delta);
         
-        scaleField.render(guiGraphics, mouseX, mouseY, delta);
-        horizontalRotationField.render(guiGraphics, mouseX, mouseY, delta);
-        topYField.render(guiGraphics, mouseX, mouseY, delta);
-        bottomYField.render(guiGraphics, mouseX, mouseY, delta);
-        bedrockBlockField.render(guiGraphics, mouseX, mouseY, delta);
-        connectsPreviousButton.render(guiGraphics, mouseX, mouseY, delta);
-        connectsNextButton.render(guiGraphics, mouseX, mouseY, delta);
+        scaleField.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+        horizontalRotationField.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+        topYField.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+        bottomYField.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+        bedrockBlockField.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+        connectsPreviousButton.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+        connectsNextButton.extractRenderState(guiGraphics, mouseX, mouseY, delta);
         
         scaleLabelRect.renderTextLeft(Component.translatable("imm_ptl.scale"), guiGraphics);
         flipLabelRect.renderTextLeft(Component.translatable("imm_ptl.flipped"), guiGraphics);

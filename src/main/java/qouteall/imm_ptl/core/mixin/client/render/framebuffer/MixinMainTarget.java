@@ -19,28 +19,13 @@ import static org.lwjgl.opengl.GL30.GL_FLOAT_32_UNSIGNED_INT_24_8_REV;
 @Mixin(MainTarget.class)
 public abstract class MixinMainTarget extends RenderTarget {
     
-    public MixinMainTarget(boolean useDepth) {
-        super(useDepth);
+    public MixinMainTarget(String label, boolean useDepth) {
+        super(label, useDepth);
         throw new RuntimeException();
     }
     
-    @ModifyArgs(
-        method = "allocateDepthAttachment",
-        at = @At(
-            value = "INVOKE",
-            target = "Lcom/mojang/blaze3d/platform/GlStateManager;_texImage2D(IIIIIIIILjava/nio/IntBuffer;)V",
-            remap = false
-        )
-    )
-    private void modifyTexImage2D(Args args) {
-        boolean isStencilBufferEnabled = ((IEFrameBuffer) this).ip_getIsStencilBufferEnabled();
-        
-        if (isStencilBufferEnabled) {
-            args.set(2, IPCGlobal.useSeparatedStencilFormat ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8);
-            args.set(6, ARBFramebufferObject.GL_DEPTH_STENCIL);
-            args.set(7, IPCGlobal.useSeparatedStencilFormat ? GL_FLOAT_32_UNSIGNED_INT_24_8_REV : GL30C.GL_UNSIGNED_INT_24_8);
-        }
-    }
+    // MC 26.1: allocateDepthAttachment no longer uses _texImage2D
+    // Depth attachment now uses device.createTexture() with TextureFormat
     
 //    @Redirect(
 //        method = "Lcom/mojang/blaze3d/pipeline/MainTarget;allocateDepthAttachment(Lcom/mojang/blaze3d/pipeline/MainTarget$Dimension;)Z",
@@ -77,23 +62,7 @@ public abstract class MixinMainTarget extends RenderTarget {
 //        }
 //    }
     
-    @ModifyArgs(
-        method = "createFrameBuffer",
-        at = @At(
-            value = "INVOKE",
-            target = "Lcom/mojang/blaze3d/platform/GlStateManager;_glFramebufferTexture2D(IIIII)V",
-            remap = false
-        )
-    )
-    private void modifyFrameBufferTexture2d(Args args) {
-        boolean isStencilBufferEnabled = ((IEFrameBuffer) this).ip_getIsStencilBufferEnabled();
-        
-        if (isStencilBufferEnabled) {
-            if ((int) args.get(1) == GL30.GL_DEPTH_ATTACHMENT) {
-                args.set(1, GL30.GL_DEPTH_STENCIL_ATTACHMENT);
-            }
-        }
-    }
+    // MC 26.1: createFrameBuffer no longer uses _glFramebufferTexture2D
     
 //    @Redirect(
 //        method = "Lcom/mojang/blaze3d/pipeline/MainTarget;createFrameBuffer(II)V",

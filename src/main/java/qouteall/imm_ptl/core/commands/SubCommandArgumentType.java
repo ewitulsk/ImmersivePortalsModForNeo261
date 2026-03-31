@@ -15,7 +15,7 @@ import com.mojang.brigadier.tree.RootCommandNode;
 import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 import net.minecraft.commands.synchronization.SingletonArgumentInfo;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import qouteall.imm_ptl.core.McHelper;
@@ -81,7 +81,7 @@ public class SubCommandArgumentType implements ArgumentType<String> {
     public static void init(IEventBus modEventBus) {
         modEventBus.addListener(RegisterEvent.class, registerEvent -> {
             registerEvent.register(BuiltInRegistries.COMMAND_ARGUMENT_TYPE.key(),
-                    McHelper.newResourceLocation("imm_ptl:sub_command_argument_type"),
+                    McHelper.newIdentifier("imm_ptl:sub_command_argument_type"),
                     () -> ArgumentTypeInfos.registerByClass(SubCommandArgumentType.class, SingletonArgumentInfo.contextFree(() -> instance)));
         });
     }

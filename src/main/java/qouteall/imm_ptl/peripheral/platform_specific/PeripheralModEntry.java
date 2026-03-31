@@ -14,7 +14,7 @@ public class PeripheralModEntry {
 
     public static final String MODID = "imm_ptl";
 
-    public static final DeferredRegister.DataComponents DATA_COMPONENTS_REGISTRAR = DeferredRegister.createDataComponents(MODID);
+    public static final DeferredRegister.DataComponents DATA_COMPONENTS_REGISTRAR = DeferredRegister.createDataComponents(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, MODID);
 
     public PeripheralModEntry(IEventBus modEventBus, ModContainer container) {
         DATA_COMPONENTS_REGISTRAR.register(modEventBus);

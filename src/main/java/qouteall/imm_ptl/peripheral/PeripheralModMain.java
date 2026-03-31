@@ -2,8 +2,10 @@ package qouteall.imm_ptl.peripheral;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -38,7 +40,8 @@ public class PeripheralModMain {
                 
                 CommandStickItem.addIntoCreativeTag(entries);
                 
-                entries.accept(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("immersive_portals", "portal_helper")));
+                BuiltInRegistries.ITEM.get(Identifier.fromNamespaceAndPath("immersive_portals", "portal_helper"))
+                    .ifPresent(ref -> entries.accept(ref.value()));
             })
             .build();
     
@@ -73,63 +76,68 @@ public class PeripheralModMain {
 
     }
     
-    public static void registerItems(BiConsumer<ResourceLocation, Item> regFunc) {
+    public static void registerItems(BiConsumer<Identifier, Item> regFunc) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "portal_helper"),
-                new PortalHelperItem(PeripheralModMain.portalHelperBlock, new Item.Properties())
+            McHelper.newIdentifier("immersive_portals", "portal_helper"),
+                new PortalHelperItem(PeripheralModMain.portalHelperBlock, new Item.Properties()
+                    .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("immersive_portals", "portal_helper"))))
         );
 
-        CommandStickItem commandStickItem = new CommandStickItem(new Item.Properties());
+        CommandStickItem commandStickItem = new CommandStickItem(new Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("immersive_portals", "command_stick"))));
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals:command_stick"),
+            McHelper.newIdentifier("immersive_portals:command_stick"),
                 commandStickItem
         );
         CommandStickItem.instance = commandStickItem;
 
-        PortalWandItem portalWandItem = new PortalWandItem(new Item.Properties());
+        PortalWandItem portalWandItem = new PortalWandItem(new Item.Properties()
+            .setId(ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("immersive_portals", "portal_wand"))));
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals:portal_wand"),
+            McHelper.newIdentifier("immersive_portals:portal_wand"),
                 portalWandItem
         );
         PortalWandItem.instance = portalWandItem;
     }
     
-    public static void registerBlocks(BiConsumer<ResourceLocation, Block> regFunc) {
-        Block block = new Block(BlockBehaviour.Properties.of().noOcclusion().isRedstoneConductor((a, b, c) -> false));
+    public static void registerBlocks(BiConsumer<Identifier, Block> regFunc) {
+        Block block = new Block(BlockBehaviour.Properties.of()
+            .setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("immersive_portals", "portal_helper")))
+            .noOcclusion().isRedstoneConductor((a, b, c) -> false));
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "portal_helper"),
+            McHelper.newIdentifier("immersive_portals", "portal_helper"),
                 block
         );
         portalHelperBlock = block;
     }
 
     public static void registerChunkGenerators(
-        BiConsumer<ResourceLocation, MapCodec<? extends ChunkGenerator>> regFunc
+        BiConsumer<Identifier, MapCodec<? extends ChunkGenerator>> regFunc
     ) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals:error_terrain_generator"),
+            McHelper.newIdentifier("immersive_portals:error_terrain_generator"),
             ErrorTerrainGenerator.MAP_CODEC
         );
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals:normal_skyland_generator"),
+            McHelper.newIdentifier("immersive_portals:normal_skyland_generator"),
             NormalSkylandGenerator.MAP_CODEC
         );
     }
 
     public static void registerBiomeSources(
-        BiConsumer<ResourceLocation, MapCodec<? extends BiomeSource>> regFunc
+        BiConsumer<Identifier, MapCodec<? extends BiomeSource>> regFunc
     ) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals:chaos_biome_source"),
+            McHelper.newIdentifier("immersive_portals:chaos_biome_source"),
             ChaosBiomeSource.MAP_CODEC
         );
     }
 
     public static void registerCreativeTabs(
-        BiConsumer<ResourceLocation, CreativeModeTab> regFunc
+        BiConsumer<Identifier, CreativeModeTab> regFunc
     ) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "general"),
+            McHelper.newIdentifier("immersive_portals", "general"),
             TAB
         );
     }

@@ -62,7 +62,7 @@ public class TimingFunctionArgumentType implements ArgumentType<TimingFunction> 
     public static void init(IEventBus modEventBus) {
         modEventBus.addListener(RegisterEvent.class, registerEvent -> {
             registerEvent.register(BuiltInRegistries.COMMAND_ARGUMENT_TYPE.key(),
-                    McHelper.newResourceLocation("imm_ptl:timing_function_argument_type"),
+                    McHelper.newIdentifier("imm_ptl:timing_function_argument_type"),
                     () -> ArgumentTypeInfos.registerByClass(TimingFunctionArgumentType.class, SingletonArgumentInfo.contextFree(() -> instance)));
         });
     }

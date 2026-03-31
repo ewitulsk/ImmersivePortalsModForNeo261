@@ -7,7 +7,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -21,7 +21,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
@@ -83,12 +83,12 @@ public class McHelper {
     
     public static final Placeholder placeholder = new Placeholder();
 
-    public static ResourceLocation newResourceLocation(String a, String b) {
-        return ResourceLocation.fromNamespaceAndPath(a, b);
+    public static Identifier newIdentifier(String a, String b) {
+        return Identifier.fromNamespaceAndPath(a, b);
     }
 
-    public static ResourceLocation newResourceLocation(String a) {
-        return ResourceLocation.parse(a);
+    public static Identifier newIdentifier(String a) {
+        return Identifier.parse(a);
     }
 
     @Deprecated
@@ -115,9 +115,9 @@ public class McHelper {
         String text
     ) {
         Helper.log(text);
-        player.displayClientMessage(Component.literal(text), false);
+        player.sendSystemMessage(Component.literal(text), false);
     }
-    
+
     public static long getServerGameTime() {
         return getOverWorldOnServer().getGameTime();
     }
@@ -234,9 +234,9 @@ public class McHelper {
     @SuppressWarnings("JavadocReference")
     @IPVanillaCopy
     public static int getPlayerLoadDistance(ServerPlayer player) {
-        assert player.getServer() != null;
-        int loadDistanceOnServer = getLoadDistanceOnServer(player.getServer());
-        return Mth.clamp(player.clientViewDistance(), 2, loadDistanceOnServer);
+        assert player.level().getServer() != null;
+        int loadDistanceOnServer = getLoadDistanceOnServer(player.level().getServer());
+        return Mth.clamp(player.requestedViewDistance(), 2, loadDistanceOnServer);
     }
     
     public static void setPosAndLastTickPos(
@@ -313,10 +313,6 @@ public class McHelper {
         // minecarts, boats and LivingEntity use position interpolation
         // don't make interpolate, or it may interpolate into unloaded chunks
         vehicle.setPos(newVehiclePos.x(), newVehiclePos.y(), newVehiclePos.z());
-        vehicle.lerpTo(
-            newVehiclePos.x(), newVehiclePos.y(), newVehiclePos.z(),
-            vehicle.getYRot(), vehicle.getXRot()
-        );
         
         McHelper.setPosAndLastTickPos(
             vehicle, newVehiclePos, newVehicleLastTickPos
@@ -393,7 +389,10 @@ public class McHelper {
         
         Validate.notNull(newPortal);
         
-        newPortal.load(portal.saveWithoutId(new CompoundTag()));
+        net.minecraft.util.ProblemReporter.Collector reporter = new net.minecraft.util.ProblemReporter.Collector();
+        net.minecraft.world.level.storage.TagValueOutput tagOutput = net.minecraft.world.level.storage.TagValueOutput.createWithContext(reporter, portal.registryAccess());
+        portal.saveWithoutId(tagOutput);
+        newPortal.load(net.minecraft.world.level.storage.TagValueInput.create(reporter, newPortal.registryAccess(), tagOutput.buildResult()));
         return newPortal;
     }
     
@@ -403,7 +402,7 @@ public class McHelper {
      * Only check whether the region file exists now.
      */
     public static boolean getDoesRegionFileExist(ResourceKey<Level> toDimension, BlockPos toPos) {
-        ChunkPos chunkPos = new ChunkPos(toPos);
+        ChunkPos chunkPos = ChunkPos.containing(toPos);
         
         LevelStorageSource.LevelStorageAccess storageSource = MiscHelper.getServer().storageSource;
         
@@ -415,7 +414,7 @@ public class McHelper {
     
     public static MutableComponent getLinkText(String link) {
         return Component.literal(link).withStyle(
-            style -> style.withClickEvent(ClickEvent.openUrl(link))
+            style -> style.withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create(link)))
                 .withUnderlined(true)
         );
     }
@@ -425,8 +424,9 @@ public class McHelper {
     }
     
     public static void invokeCommandAs(Entity commandSender, List<String> commandList) {
-        CommandSourceStack commandSource = commandSender.createCommandSourceStack().withPermission(2).withSuppressedOutput();
-        MinecraftServer server = commandSender.getServer();
+        Validate.isTrue(commandSender instanceof ServerPlayer, "commandSender must be a ServerPlayer");
+        CommandSourceStack commandSource = ((ServerPlayer) commandSender).createCommandSourceStack().withPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS).withSuppressedOutput();
+        MinecraftServer server = commandSender.level().getServer();
         assert server != null;
         Commands commandManager = server.getCommands();
         
@@ -439,6 +439,7 @@ public class McHelper {
         getIEChunkMap(entity.level().dimension()).ip_resendSpawnPacketToTrackers(entity);
     }
     
+    @SuppressWarnings("unchecked")
     public static void sendToTrackers(Entity entity, Packet<?> packet) {
         ChunkMap.TrackedEntity entityTracker =
             getIEChunkMap(entity.level().dimension()).ip_getEntityTrackerMap().get(entity.getId());
@@ -446,8 +447,8 @@ public class McHelper {
 //            Helper.err("missing entity tracker object");
             return;
         }
-        
-        entityTracker.broadcastAndSend(packet);
+
+        entityTracker.sendToTrackingPlayersAndSelf((Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener>) packet);
     }
 
     public static void sendToTrackers(Entity entity, CustomPacketPayload packet) {
@@ -458,7 +459,7 @@ public class McHelper {
             return;
         }
 
-        entityTracker.broadcastAndSend(new ClientboundCustomPayloadPacket(packet));
+        entityTracker.sendToTrackingPlayersAndSelf(new ClientboundCustomPayloadPacket(packet));
     }
     
     //it's a little bit incorrect with corner glass pane
@@ -484,14 +485,14 @@ public class McHelper {
     
     public static boolean isServerChunkFullyLoaded(ServerLevel world, ChunkPos chunkPos) {
         LevelChunk chunk = getServerChunkIfPresent(
-            world.dimension(), chunkPos.x, chunkPos.z
+            world.dimension(), chunkPos.x(), chunkPos.z()
         );
         
         if (chunk == null) {
             return false;
         }
         
-        boolean entitiesLoaded = world.areEntitiesLoaded(chunkPos.toLong());
+        boolean entitiesLoaded = world.areEntitiesLoaded(chunkPos.pack());
         
         return entitiesLoaded;
     }
@@ -743,8 +744,8 @@ public class McHelper {
     }
     
     
-    public static ResourceLocation dimensionTypeId(ResourceKey<Level> dimType) {
-        return dimType.location();
+    public static Identifier dimensionTypeId(ResourceKey<Level> dimType) {
+        return dimType.identifier();
     }
     
     public static <T> String serializeToJson(T object, Codec<T> codec) {
@@ -811,7 +812,7 @@ public class McHelper {
             }
             
             for (ServerPlayer player : playerList) {
-                player.displayClientMessage(text, false);
+                player.sendSystemMessage(text, false);
             }
             
             return true;
@@ -855,7 +856,7 @@ public class McHelper {
     ) {
         ServerLevel world = server.getLevel(dim);
         if (world == null) {
-            throw new RuntimeException("Missing dimension " + dim.location());
+            throw new RuntimeException("Missing dimension " + dim.identifier());
         }
         return world;
     }
@@ -865,23 +866,23 @@ public class McHelper {
     }
     
     public static int getMinY(LevelAccessor world) {
-        return world.getMinBuildHeight();
+        return world.getMinY();
     }
-    
+
     public static int getMaxYExclusive(LevelAccessor world) {
-        return world.getMaxBuildHeight();
+        return world.getMinY() + world.getHeight();
     }
-    
+
     public static int getMaxContentYExclusive(LevelAccessor world) {
         return world.dimensionType().logicalHeight() + getMinY(world);
     }
-    
+
     public static int getMinSectionY(LevelAccessor world) {
-        return world.getMinSection();
+        return world.getMinSectionY();
     }
-    
+
     public static int getMaxSectionYExclusive(LevelAccessor world) {
-        return world.getMaxSection();
+        return world.getMaxSectionY() + 1;
     }
     
     public static int getYSectionNumber(LevelAccessor world) {
@@ -896,7 +897,7 @@ public class McHelper {
         );
     }
     
-    public static String readTextResource(ResourceLocation identifier) {
+    public static String readTextResource(Identifier identifier) {
         String result = null;
         try {
             InputStream inputStream =
@@ -947,8 +948,8 @@ public class McHelper {
      * TODO possibly infer dimension name from dimension type
      */
     public static Component getDimensionName(ResourceKey<Level> dimension) {
-        String namespace = dimension.location().getNamespace();
-        String path = dimension.location().getPath();
+        String namespace = dimension.identifier().getNamespace();
+        String path = dimension.identifier().getPath();
         String translationkey = "dimension." + namespace + "." + path;
         MutableComponent component = Component.translatable(translationkey);
         
@@ -960,7 +961,7 @@ public class McHelper {
                     "imm_ptl.a_dimension_of",
                     modName != null ? modName : namespace
                 )
-                .append(" (" + dimension.location() + ")");
+                .append(" (" + dimension.identifier() + ")");
         }
         
         return component;

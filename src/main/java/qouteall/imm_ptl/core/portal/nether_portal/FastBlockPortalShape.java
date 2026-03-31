@@ -246,7 +246,7 @@ public record FastBlockPortalShape(
         
         Direction.Axis axis = Direction.Axis.values()[axisInt];
         
-        ListTag positions = tag.getListOrEmpty("poses", Tag.TAG_INT);
+        ListTag positions = tag.getListOrEmpty("poses");
         
         int numNum = positions.size();
         

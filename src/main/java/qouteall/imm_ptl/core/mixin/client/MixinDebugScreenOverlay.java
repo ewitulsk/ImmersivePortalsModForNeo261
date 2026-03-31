@@ -10,20 +10,9 @@ import qouteall.imm_ptl.core.render.context_management.RenderStates;
 
 import java.util.List;
 
+// MC 26.1: getSystemInformation() removed from DebugScreenOverlay
+// Debug info is now collected via DebugScreenDisplayer pattern
+// TODO: Reimplement debug text display for MC 26.1
 @Mixin(DebugScreenOverlay.class)
 public class MixinDebugScreenOverlay {
-    @Inject(method = "Lnet/minecraft/client/gui/components/DebugScreenOverlay;getSystemInformation()Ljava/util/List;", at = @At("RETURN"), cancellable = true)
-    private void onGetRightText(CallbackInfoReturnable<List<String>> cir) {
-        List<String> returnValue = cir.getReturnValue();
-        
-        List<String> debugText = RenderStates.collectDebugText();
-        
-        if (IPGlobal.moveDebugTextToTop) {
-            returnValue.addAll(0, debugText);
-        }
-        else {
-            returnValue.addAll(debugText);
-        }
-    }
-    
 }

@@ -75,10 +75,10 @@ public class SelectDimensionScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float delta) {
         super.extractRenderState(guiGraphics, mouseX, mouseY, delta);
         
-        dimListWidget.render(guiGraphics, mouseX, mouseY, delta);
-        
-        guiGraphics.drawCenteredString(
-            this.font, this.title.getString(), this.width / 2, 10, -1
+        dimListWidget.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+
+        guiGraphics.centeredText(
+            this.font, this.title, this.width / 2, 10, -1
         );
     }
 }

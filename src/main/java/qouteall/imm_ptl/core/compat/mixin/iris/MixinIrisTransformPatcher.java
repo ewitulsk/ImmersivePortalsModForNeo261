@@ -1,37 +1,6 @@
 package qouteall.imm_ptl.core.compat.mixin.iris;
 
-import net.irisshaders.iris.pipeline.transform.PatchShaderType;
-import net.irisshaders.iris.pipeline.transform.TransformPatcher;
-import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import qouteall.imm_ptl.core.render.ShaderCodeTransformation;
+// Disabled: Iris doesn't have a 26.1 version yet
 
-import java.util.Map;
-
-@Pseudo
-@Mixin(value = TransformPatcher.class, remap = false)
 public class MixinIrisTransformPatcher {
-
-    @Inject(
-        method = "transformInternal",
-        at = @At("RETURN"),
-        cancellable = true
-    )
-    private static void onTransformInternal(
-        String name, Map<PatchShaderType, String> inputs,
-        Parameters parameters, CallbackInfoReturnable<Map<PatchShaderType, String>> cir
-    ) {
-        Map<PatchShaderType, String> map = cir.getReturnValue();
-        String code = map.get(PatchShaderType.VERTEX);
-        if (code != null) {
-            String transformed = ShaderCodeTransformation.transform(
-                ShaderCodeTransformation.ShaderType.vs, "iris_" + name, code
-            );
-            map.put(PatchShaderType.VERTEX, transformed);
-        }
-    }
 }

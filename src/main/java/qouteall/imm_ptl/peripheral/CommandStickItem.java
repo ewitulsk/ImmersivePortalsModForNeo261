@@ -78,9 +78,9 @@ public class CommandStickItem extends Item {
             return new Data(
                 tag.getStringOr("command", ""),
                 tag.getStringOr("nameTranslationKey", ""),
-                tag.getListOrEmpty("descriptionTranslationKeys", StringTag.valueOf("").getId())
+                tag.getListOrEmpty("descriptionTranslationKeys")
                     .stream()
-                    .map(tag1 -> ((StringTag) tag1).getAsString())
+                    .map(tag1 -> ((StringTag) tag1).value())
                     .collect(Collectors.toList())
             );
         }
@@ -123,9 +123,15 @@ public class CommandStickItem extends Item {
                 return;
             }
 
-            CommandSourceStack commandSource = player.createCommandSourceStack().withPermission(2);
+            if (!(player instanceof ServerPlayer serverPlayer)) {
+                return;
+            }
 
-            MinecraftServer server = player.getServer();
+            CommandSourceStack commandSource = serverPlayer.createCommandSourceStack().withPermission(
+                net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER
+            );
+
+            MinecraftServer server = player.level().getServer();
             assert server != null;
             Commands commandManager = server.getCommands();
 
@@ -148,45 +154,46 @@ public class CommandStickItem extends Item {
             return true;// any player regardless of gamemode can use
         }
         else {
-            return player.hasPermissions(2) || player.isCreative();
+            return player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER) || player.isCreative();
         }
     }
     
     @Override
     public void appendHoverText(
         ItemStack stack, Item.TooltipContext tooltipContext,
-        List<Component> tooltip, TooltipFlag tooltipFlag
+        net.minecraft.world.item.component.TooltipDisplay tooltipDisplay,
+        java.util.function.Consumer<Component> tooltip, TooltipFlag tooltipFlag
     ) {
-        super.appendHoverText(stack, tooltipContext, tooltip, tooltipFlag);
+        super.appendHoverText(stack, tooltipContext, tooltipDisplay, tooltip, tooltipFlag);
 
         Data data = stack.get(COMPONENT_TYPE);
 
         if (data == null) {
             return;
         }
-        
+
         Iterable<String> splitCommand = Splitter.fixedLength(40).split(data.command);
-        
+
         for (String commandPortion : splitCommand) {
-            tooltip.add(Component.literal(commandPortion).withStyle(ChatFormatting.GOLD));
+            tooltip.accept(Component.literal(commandPortion).withStyle(ChatFormatting.GOLD));
         }
-        
+
         for (String descriptionTranslationKey : data.descriptionTranslationKeys) {
-            tooltip.add(Component.translatable(descriptionTranslationKey).withStyle(ChatFormatting.AQUA));
+            tooltip.accept(Component.translatable(descriptionTranslationKey).withStyle(ChatFormatting.AQUA));
         }
-        
-        tooltip.add(Component.translatable("imm_ptl.command_stick").withStyle(ChatFormatting.GRAY));
+
+        tooltip.accept(Component.translatable("imm_ptl.command_stick").withStyle(ChatFormatting.GRAY));
     }
     
     @Override
-    public @NotNull String getDescriptionId(ItemStack stack) {
+    public @NotNull Component getName(ItemStack stack) {
         Data data = stack.get(COMPONENT_TYPE);
 
         if (data == null) {
-            return "";
+            return Component.empty();
         }
 
-        return data.nameTranslationKey;
+        return Component.translatable(data.nameTranslationKey);
     }
     
     public static void sendMessage(Player player, Component message) {

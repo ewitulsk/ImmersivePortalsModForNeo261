@@ -35,7 +35,7 @@ public class MiscHelper {
         
         @Override
         public JsonElement serialize(ResourceKey<Level> src, Type typeOfSrc, JsonSerializationContext context) {
-            return new JsonPrimitive(src.location().toString());
+            return new JsonPrimitive(src.identifier().toString());
         }
     }
     
@@ -95,7 +95,7 @@ public class MiscHelper {
     }
     
     public static boolean isDedicatedServer() {
-        return FMLLoader.getDist() == Dist.DEDICATED_SERVER;
+        return FMLLoader.getCurrent().getDist() == Dist.DEDICATED_SERVER;
     }
     
     

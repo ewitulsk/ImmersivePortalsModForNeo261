@@ -2,7 +2,7 @@ package qouteall.imm_ptl.core.portal;
 
 import com.mojang.logging.LogUtils;
 import de.nick1st.imm_ptl.events.*;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -12,6 +12,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerEntity;
@@ -20,9 +21,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -79,7 +85,8 @@ public class Portal extends Entity implements
     PortalLike, IPEntityEventListenableEntity {
     private static final Logger LOGGER = LogUtils.getLogger();
     
-    public static final EntityType<Portal> ENTITY_TYPE = createPortalEntityType(Portal::new);
+    public static final EntityType<Portal> ENTITY_TYPE =
+        createPortalEntityType(Portal::new, Identifier.parse("immersive_portals:portal"));
 
     public static class ClientPortalAcceptSyncEvent extends Event {
         public final Portal portal;
@@ -91,6 +98,12 @@ public class Portal extends Entity implements
     public static <T extends Portal> EntityType<T> createPortalEntityType(
         EntityType.EntityFactory<T> constructor
     ) {
+        return createPortalEntityType(constructor, Identifier.parse("immersive_portals:portal"));
+    }
+
+    public static <T extends Portal> EntityType<T> createPortalEntityType(
+        EntityType.EntityFactory<T> constructor, Identifier id
+    ) {
         EntityType.Builder<T> builder = EntityType.Builder.of(
                 constructor,
                 MobCategory.MISC
@@ -101,7 +114,7 @@ public class Portal extends Entity implements
 
         builder.dimensions = EntityDimensions.scalable(1, 1).withEyeHeight(0.85f);
 
-        return builder.build();
+        return builder.build(ResourceKey.create(Registries.ENTITY_TYPE, id));
     }
     
     private static final AABB NULL_BOX =
@@ -214,7 +227,23 @@ public class Portal extends Entity implements
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag compoundTag) {
+    public boolean hurtServer(ServerLevel level, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        return false;
+    }
+
+    @Override
+    protected void readAdditionalSaveData(ValueInput input) {
+        // Bridge: extract the underlying CompoundTag from TagValueInput.
+        // The field is made accessible via Access Transformer.
+        if (input instanceof TagValueInput tagInput) {
+            readPortalDataFromTag(tagInput.input);
+        } else {
+            LOGGER.error("Portal readAdditionalSaveData received non-TagValueInput: {}", input.getClass());
+            readPortalDataFromTag(new CompoundTag());
+        }
+    }
+
+    protected void readPortalDataFromTag(CompoundTag compoundTag) {
         width = compoundTag.getDoubleOr("width", 0.0);
         height = compoundTag.getDoubleOr("height", 0.0);
         thickness = compoundTag.getDoubleOr("thickness", 0.0);
@@ -223,7 +252,7 @@ public class Portal extends Entity implements
         dimensionTo = Helper.getWorldId(compoundTag, "dimensionTo");
         destination = Helper.getVec3d(compoundTag, "destination");
         specificPlayerId = Helper.getUuid(compoundTag, "specificPlayer");
-        
+
         if (compoundTag.contains("portalShape")) {
             CompoundTag portalShapeTag = compoundTag.getCompoundOrEmpty("portalShape");
             PortalShape portalShape = PortalShapeSerialization.deserialize(portalShapeTag);
@@ -242,15 +271,15 @@ public class Portal extends Entity implements
             if (compoundTag.contains("specialShape")) {
                 // if missing, it will be false
                 boolean shapeNormalized = compoundTag.getBooleanOr("shapeNormalized", false);
-                
+
                 if (shapeNormalized) {
                     mesh2D = GeometryPortalShape.readOldMeshFromTag(
-                        compoundTag.getListOrEmpty("specialShape", 6)
+                        compoundTag.getListOrEmpty("specialShape")
                     );
                 }
                 else {
                     mesh2D = GeometryPortalShape.readOldMeshFromTagNonNormalized(
-                        compoundTag.getListOrEmpty("specialShape", 6),
+                        compoundTag.getListOrEmpty("specialShape"),
                         width / 2, height / 2
                     );
                 }
@@ -258,7 +287,7 @@ public class Portal extends Entity implements
             else {
                 mesh2D = null;
             }
-            
+
             if (mesh2D == null) {
                 portalShape = RectangularPortalShape.INSTANCE;
             }
@@ -266,7 +295,7 @@ public class Portal extends Entity implements
                 portalShape = new SpecialFlatPortalShape(mesh2D);
             }
         }
-        
+
         if (compoundTag.contains("teleportable")) {
             teleportable = compoundTag.getBooleanOr("teleportable", true);
         }
@@ -282,7 +311,7 @@ public class Portal extends Entity implements
         else {
             rotation = null;
         }
-        
+
         if (compoundTag.contains("interactable")) {
             interactable = compoundTag.getBooleanOr("interactable", true);
         }
@@ -299,7 +328,7 @@ public class Portal extends Entity implements
         else {
             teleportChangesGravity = IPConfig.getConfig().portalsChangeGravityByDefault;
         }
-        
+
         if (compoundTag.contains("portalTag")) {
             portalTag = compoundTag.getStringOr("portalTag", "");
         }
@@ -315,16 +344,16 @@ public class Portal extends Entity implements
         if (compoundTag.contains("hasCrossPortalCollision")) {
             crossPortalCollisionEnabled = compoundTag.getBooleanOr("hasCrossPortalCollision", true);
         }
-        
+
         if (compoundTag.contains("commandsOnTeleported")) {
-            ListTag list = compoundTag.getListOrEmpty("commandsOnTeleported", 8);
+            ListTag list = compoundTag.getListOrEmpty("commandsOnTeleported");
             commandsOnTeleported = list.stream()
-                .map(t -> ((StringTag) t).getAsString()).collect(Collectors.toList());
+                .map(t -> ((StringTag) t).value()).collect(Collectors.toList());
         }
         else {
             commandsOnTeleported = null;
         }
-        
+
         if (compoundTag.contains("doRenderPlayer")) {
             doRenderPlayer = compoundTag.getBooleanOr("doRenderPlayer", true);
         }
@@ -338,16 +367,28 @@ public class Portal extends Entity implements
         else {
             visible = true;
         }
-        
+
         animation.readFromTag(compoundTag);
 
         NeoForge.EVENT_BUS.post(new ReadPortalDataEvent(this, compoundTag));
-        
+
         updateCache();
     }
     
     @Override
-    protected void addAdditionalSaveData(CompoundTag compoundTag) {
+    protected void addAdditionalSaveData(ValueOutput output) {
+        // Bridge: write to a CompoundTag and then copy to the ValueOutput.
+        CompoundTag compoundTag = new CompoundTag();
+        writePortalDataToTag(compoundTag);
+        if (output instanceof TagValueOutput tagOutput) {
+            tagOutput.store(compoundTag);
+        } else {
+            // Fallback: write each field individually
+            LOGGER.error("Portal addAdditionalSaveData received non-TagValueOutput: {}", output.getClass());
+        }
+    }
+
+    protected void writePortalDataToTag(CompoundTag compoundTag) {
         compoundTag.putDouble("width", width);
         compoundTag.putDouble("height", height);
         compoundTag.putDouble("thickness", thickness);
@@ -355,43 +396,43 @@ public class Portal extends Entity implements
         Helper.putVec3d(compoundTag, "axisH", axisH);
         Helper.putWorldId(compoundTag, "dimensionTo", dimensionTo);
         Helper.putVec3d(compoundTag, "destination", getDestPos());
-        
+
         if (specificPlayerId != null) {
             Helper.putUuid(compoundTag, "specificPlayer", specificPlayerId);
         }
-        
+
         CompoundTag portalShapeTag = PortalShapeSerialization.serialize(getPortalShape());
         compoundTag.put("portalShape", portalShapeTag);
-        
+
         compoundTag.putBoolean("teleportable", teleportable);
-        
+
         if (rotation != null) {
             compoundTag.putDouble("rotationA", rotation.w);
             compoundTag.putDouble("rotationB", rotation.x);
             compoundTag.putDouble("rotationC", rotation.y);
             compoundTag.putDouble("rotationD", rotation.z);
         }
-        
+
         compoundTag.putBoolean("interactable", interactable);
-        
+
         compoundTag.putDouble("scale", scaling);
         compoundTag.putBoolean("teleportChangesScale", teleportChangesScale);
         compoundTag.putBoolean("teleportChangesGravity", teleportChangesGravity);
-        
+
         if (portalTag != null) {
             compoundTag.putString("portalTag", portalTag);
         }
-        
+
         compoundTag.putBoolean("fuseView", fuseView);
-        
+
         compoundTag.putBoolean("renderingMergable", renderingMergable);
-        
+
         compoundTag.putBoolean("hasCrossPortalCollision", crossPortalCollisionEnabled);
-        
+
         compoundTag.putBoolean("doRenderPlayer", doRenderPlayer);
-        
+
         compoundTag.putBoolean("isVisible", visible);
-        
+
         if (commandsOnTeleported != null) {
             ListTag list = new ListTag();
             for (String command : commandsOnTeleported) {
@@ -402,11 +443,10 @@ public class Portal extends Entity implements
                 list
             );
         }
-        
+
         animation.writeToTag(compoundTag);
 
         NeoForge.EVENT_BUS.post(new WritePortalDataEvent(this, compoundTag));
-        
     }
     
     public @NotNull PortalShape getPortalShape() {
@@ -523,7 +563,7 @@ public class Portal extends Entity implements
     
     public void reloadAndSyncToClientWithTickDelay(int tickDelay) {
         Validate.isTrue(!level().isClientSide(), "must be used on server side");
-        ServerTaskList.of(getServer()).addTask(MyTaskList.withDelay(tickDelay, () -> {
+        ServerTaskList.of(level().getServer()).addTask(MyTaskList.withDelay(tickDelay, () -> {
             reloadAndSyncToClientNextTick();
             return true;
         }));
@@ -705,7 +745,7 @@ public class Portal extends Entity implements
             return false;
         }
 
-        // cannot use entity.canChangeDimensions() because that disables riding entity to go through portal
+        // cannot use entity.canTeleport(entity.level(), entity.level()) because that disables riding entity to go through portal
         return ((ImmPtlEntityExtension) entity).imm_ptl_canTeleportThroughPortal(this);
     }
     
@@ -886,13 +926,12 @@ public class Portal extends Entity implements
     @SuppressWarnings({"unchecked", "rawtypes"})
     private ImmPtlNetworking.PortalSyncPacket createSyncPacket() {
         Validate.isTrue(!level().isClientSide());
-        
-        CompoundTag compoundTag = new CompoundTag();
-        addAdditionalSaveData(compoundTag);
+
+        CompoundTag compoundTag = writePortalDataToNbt();
 
         return new ImmPtlNetworking.PortalSyncPacket(
                 getId(), getUUID(), getType(),
-                PortalAPI.serverDimKeyToInt(getServer(), getOriginDim()), getX(), getY(), getZ(), compoundTag);
+                PortalAPI.serverDimKeyToInt(level().getServer(), getOriginDim()), getX(), getY(), getZ(), compoundTag);
     }
     
     @Override
@@ -935,7 +974,7 @@ public class Portal extends Entity implements
     }
     
     @Override
-    protected @NotNull AABB makeBoundingBox() {
+    protected AABB makeBoundingBox(Vec3 position) {
         if (axisW == null) {
             // it may be called when the portal is not yet initialized
             boundingBoxCache = null;
@@ -978,7 +1017,7 @@ public class Portal extends Entity implements
             if (level() instanceof ServerLevel serverLevel) {
                 ServerLevel destWorld = serverLevel.getServer().getLevel(dimensionTo);
                 if (destWorld == null) {
-                    LOGGER.error("Portal Dest Dimension Missing {}", dimensionTo.location());
+                    LOGGER.error("Portal Dest Dimension Missing {}", dimensionTo.identifier());
                     return false;
                 }
                 boolean inWorldBorder = destWorld.getWorldBorder().isWithinBounds(BlockPos.containing(getDestPos()));
@@ -1001,7 +1040,7 @@ public class Portal extends Entity implements
     private boolean isPortalValidClient() {
         boolean contains = ClientWorldLoader.getServerDimensions().contains(dimensionTo);
         if (!contains) {
-            LOGGER.error("Client Portal Dest Dimension Missing {}", dimensionTo.location());
+            LOGGER.error("Client Portal Dest Dimension Missing {}", dimensionTo.identifier());
         }
         return contains;
     }
@@ -1022,8 +1061,8 @@ public class Portal extends Entity implements
             getClass().getSimpleName(),
             getId(),
             getApproximateFacingDirection(),
-            level().dimension().location(), getX(), getY(), getZ(),
-            dimensionTo.location(), getDestPos().x, getDestPos().y, getDestPos().z,
+            level().dimension().identifier(), getX(), getY(), getZ(),
+            dimensionTo.identifier(), getDestPos().x, getDestPos().y, getDestPos().z,
             specificPlayerId != null ? (",specificAccessor:" + specificPlayerId.toString()) : "",
             hasScaling() ? (",scale:" + scaling) : "",
             portalTag != null ? "," + portalTag : ""
@@ -1031,9 +1070,8 @@ public class Portal extends Entity implements
     }
     
     public Direction getApproximateFacingDirection() {
-        return Direction.getNearest(
-            getNormal().x, getNormal().y, getNormal().z
-        );
+        Vec3 n = getNormal();
+        return Helper.getDirectionFromDoubles(n.x, n.y, n.z, Direction.NORTH);
     }
     
     /**
@@ -1285,7 +1323,7 @@ public class Portal extends Entity implements
             return CHelper.getClientWorld(dimensionTo);
         }
         else {
-            MinecraftServer server = getServer();
+            MinecraftServer server = level().getServer();
             assert server != null;
             return server.getLevel(dimensionTo);
         }
@@ -1630,13 +1668,11 @@ public class Portal extends Entity implements
     }
     
     public Direction getTransformedGravityDirection(Direction oldGravityDir) {
-        Vec3 oldGravityVec = Vec3.atLowerCornerOf(oldGravityDir.getNormal());
-        
+        Vec3 oldGravityVec = Vec3.atLowerCornerOf(oldGravityDir.getUnitVec3i());
+
         Vec3 newGravityVec = transformLocalVecNonScale(oldGravityVec);
-        
-        return Direction.getNearest(
-            newGravityVec.x, newGravityVec.y, newGravityVec.z
-        );
+
+        return Helper.getDirectionFromDoubles(newGravityVec.x, newGravityVec.y, newGravityVec.z, Direction.DOWN);
     }
     
     // if the portal is not yet initialized, will return null
@@ -1719,9 +1755,9 @@ public class Portal extends Entity implements
         } catch (Exception ignored) { // TODO @Nick1st this is a quick fix for initial data sync
             oldState = null;
         }
-        
+
         setPos(pos);
-        readAdditionalSaveData(customData);
+        readPortalDataFromTag(customData);
 
         if (animation.defaultAnimation.durationTicks > 0 && oldState != null) { // TODO @Nick1st the != null is a quick fix for initial data sync
             animation.defaultAnimation.startClientDefaultAnimation(this, oldState);
@@ -1732,13 +1768,13 @@ public class Portal extends Entity implements
     
     public CompoundTag writePortalDataToNbt() {
         CompoundTag nbtCompound = new CompoundTag();
-        addAdditionalSaveData(nbtCompound);
+        writePortalDataToTag(nbtCompound);
         return nbtCompound;
     }
-    
+
     public void readPortalDataFromNbt(CompoundTag compound) {
         try {
-            readAdditionalSaveData(compound);
+            readPortalDataFromTag(compound);
         }
         catch (Exception e) {
             LOGGER.error("Failed to read portal data from nbt {}", compound, e);
@@ -1751,7 +1787,7 @@ public class Portal extends Entity implements
     public void updatePortalFromNbt(CompoundTag newNbt) {
         CompoundTag data = writePortalDataToNbt();
         
-        newNbt.getAllKeys().forEach(
+        newNbt.keySet().forEach(
             key -> data.put(key, newNbt.get(key))
         );
         

@@ -5,11 +5,14 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
@@ -30,7 +33,7 @@ public class LoadingIndicatorEntity extends Entity {
                 .clientTrackingRange(96)
                 .updateInterval(20);
         builder.dimensions = EntityDimensions.fixed(1, 1);
-        return builder.build();
+        return builder.build(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("immersive_portals:loading_indicator")));
     }
     
     private static final EntityDataAccessor<Component> TEXT = SynchedEntityData.defineId(
@@ -115,13 +118,18 @@ public class LoadingIndicatorEntity extends Entity {
     }
     
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
-    
+    protected void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput input) {
+
     }
-    
+
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
-    
+    protected void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput output) {
+
+    }
+
+    @Override
+    public boolean hurtServer(net.minecraft.server.level.ServerLevel level, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        return false;
     }
     
     public void inform(Component str) {

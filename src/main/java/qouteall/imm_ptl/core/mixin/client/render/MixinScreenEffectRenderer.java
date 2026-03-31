@@ -17,7 +17,7 @@ import qouteall.imm_ptl.core.teleportation.ClientTeleportationManager;
 public class MixinScreenEffectRenderer {
     //avoid rendering suffocating when colliding with portal
     @Inject(
-        method = "Lnet/minecraft/client/renderer/ScreenEffectRenderer;renderTex(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;Lcom/mojang/blaze3d/vertex/PoseStack;)V",
+        method = "Lnet/minecraft/client/renderer/ScreenEffectRenderer;renderTex(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V",
         at = @At("HEAD"),
         cancellable = true
     )

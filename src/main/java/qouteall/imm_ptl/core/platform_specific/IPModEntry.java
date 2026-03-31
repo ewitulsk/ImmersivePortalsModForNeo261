@@ -39,7 +39,11 @@ public class IPModEntry {
         modEventBus.addListener(RegisterEvent.class, registerEvent ->
                 registerEvent.register(BuiltInRegistries.ENTITY_TYPE.key(), IPModMain::registerEntityTypesForge));
         modEventBus.addListener(RegisterEvent.class, registerEvent ->
-                registerEvent.register(BuiltInRegistries.BLOCK. key(), IPModMain::registerBlocksForge));
+                registerEvent.register(BuiltInRegistries.BLOCK.key(), IPModMain::registerBlocksForge));
+        modEventBus.addListener(RegisterEvent.class, registerEvent ->
+                registerEvent.register(BuiltInRegistries.TICKET_TYPE.key(), helper -> {
+                    qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTickets.registerTicketType();
+                }));
         modEventBus.addListener(EntityRenderersEvent.RegisterRenderers.class, IPModEntryClient::initPortalRenderers);
         modEventBus.addListener(FMLDedicatedServerSetupEvent.class, event -> new IPModEntryDedicatedServer().onInitializeServer());
 

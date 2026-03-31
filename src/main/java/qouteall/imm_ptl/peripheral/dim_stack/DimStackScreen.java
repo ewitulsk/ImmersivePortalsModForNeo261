@@ -257,11 +257,11 @@ public class DimStackScreen extends Screen {
         super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
         
         if (isEnabled) {
-            dimListWidget.render(guiGraphics, mouseX, mouseY, partialTick);
+            dimListWidget.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
         }
-        
+
         Font font = Minecraft.getInstance().font;
-        guiGraphics.drawString(
+        guiGraphics.text(
             font, this.title,
             20, 10, -1
         );

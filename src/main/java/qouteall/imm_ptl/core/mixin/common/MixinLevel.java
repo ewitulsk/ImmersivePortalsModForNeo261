@@ -43,11 +43,17 @@ public abstract class MixinLevel implements IEWorld {
     private Thread thread;
     
     // Fix overworld rain cause nether fog change
-    @Inject(method = "Lnet/minecraft/world/level/Level;prepareWeather()V", at = @At("TAIL"))
-    private void onInitWeatherGradients(CallbackInfo ci) {
+    @Inject(method = "setRainLevel", at = @At("TAIL"))
+    private void onSetRainLevel(float level, CallbackInfo ci) {
         if (dimension() == Level.NETHER) {
             rainLevel = 0;
             oRainLevel = 0;
+        }
+    }
+
+    @Inject(method = "setThunderLevel", at = @At("TAIL"))
+    private void onSetThunderLevel(float level, CallbackInfo ci) {
+        if (dimension() == Level.NETHER) {
             thunderLevel = 0;
             oThunderLevel = 0;
         }

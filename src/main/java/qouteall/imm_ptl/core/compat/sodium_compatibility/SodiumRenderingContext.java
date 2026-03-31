@@ -1,14 +1,17 @@
 package qouteall.imm_ptl.core.compat.sodium_compatibility;
 
-import net.caffeinemc.mods.sodium.client.render.chunk.lists.SortedRenderLists;
+// Disabled: Sodium doesn't have a 26.1 version yet
+// import net.caffeinemc.mods.sodium.client.render.chunk.lists.SortedRenderLists;
 
 public class SodiumRenderingContext {
-    public SortedRenderLists renderLists;
-    
+    // Disabled: Sodium doesn't have a 26.1 version yet
+    // public SortedRenderLists renderLists;
+
     public int renderDistance;
-    
+
     public SodiumRenderingContext(int renderDistance) {
         this.renderDistance = renderDistance;
-        this.renderLists = SortedRenderLists.empty();
+        // Disabled: Sodium doesn't have a 26.1 version yet
+        // this.renderLists = SortedRenderLists.empty();
     }
 }

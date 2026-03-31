@@ -57,7 +57,7 @@ public class ImmPtlChunkTracking {
 
     // if the player object is recreated, pass in the old player object
     public static void removePlayerFromChunkTrackersAndEntityTrackers(ServerPlayer oldPlayer) {
-        for (ServerLevel world : oldPlayer.server.getAllLevels()) {
+        for (ServerLevel world : oldPlayer.level().getServer().getAllLevels()) {
             ServerChunkCache chunkManager = world.getChunkSource();
             IEChunkMap storage =
                     (IEChunkMap) chunkManager.chunkMap;
@@ -107,7 +107,7 @@ public class ImmPtlChunkTracking {
         public String toString() {
             return String.format(
                     "%s (%d,%d) distance:%d valid:%s loaded:%s",
-                    dimension.location(),
+                    dimension.identifier(),
                     ChunkPos.getX(chunkPos),
                     ChunkPos.getZ(chunkPos),
                     distanceToSource,
@@ -155,7 +155,7 @@ public class ImmPtlChunkTracking {
         // (not sending chunk packet disallows entity tracking)
         // we need to send add entity packet early,
         // otherwise player will fall when standing on cross-portal-collision when logging in
-        EntitySync.update(player.server);
+        EntitySync.update(player.level().getServer());
     }
 
     public static void updateForPlayer(ServerPlayer player) {
@@ -173,7 +173,7 @@ public class ImmPtlChunkTracking {
 
         chunkLoaders.addAll(playerInfo.additionalChunkLoaders);
 
-        MinecraftServer server = player.server;
+        MinecraftServer server = player.level().getServer();
 
         for (ChunkLoader chunkLoader : chunkLoaders) {
             ResourceKey<Level> dimension = chunkLoader.dimension();
@@ -259,10 +259,10 @@ public class ImmPtlChunkTracking {
 
                     if (shouldRemove) {
                         if (record.isLoadedToPlayer) {
-                            NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.ChunkWatchEvent.UnWatch(player, ChunkPos.unpack(record.chunkPos), player.getServer().getLevel(record.dimension)));
+                            NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.ChunkWatchEvent.UnWatch(player, ChunkPos.unpack(record.chunkPos), player.level().getServer().getLevel(record.dimension)));
                             player.connection.send(
                                     PacketRedirection.createRedirectedMessage(
-                                            player.getServer(),
+                                            player.level().getServer(),
                                             record.dimension,
                                             new ClientboundForgetLevelChunkPacket(
                                                     ChunkPos.unpack(record.chunkPos)
@@ -336,7 +336,7 @@ public class ImmPtlChunkTracking {
             ServerLevel world = server.getLevel(dimension);
 
             if (world == null) {
-                LOGGER.error("Missing dimension in chunk loader {}", dimension.location());
+                LOGGER.error("Missing dimension in chunk loader {}", dimension.identifier());
                 return true;
             }
 
@@ -360,7 +360,7 @@ public class ImmPtlChunkTracking {
     }
 
     private static void tick(MinecraftServer server) {
-        server.getProfiler().push("portal_chunk_tracking");
+        net.minecraft.util.profiling.Profiler.get().push("portal_chunk_tracking");
 
         boolean updates = false;
         long gameTime = server.overworld().getGameTime();
@@ -389,7 +389,7 @@ public class ImmPtlChunkTracking {
             dimTicketManager.tick(world);
         }
 
-        server.getProfiler().pop();
+        net.minecraft.util.profiling.Profiler.get().pop();
 
         if (updates) {
             EntitySync.update(server);
@@ -570,7 +570,7 @@ public class ImmPtlChunkTracking {
         ServerLevel world = server.getLevel(dimension);
 
         if (world == null) {
-            LOGGER.error("Missing dimension in chunk loader {}", dimension.location());
+            LOGGER.error("Missing dimension in chunk loader {}", dimension.identifier());
             return;
         }
 
@@ -623,8 +623,8 @@ public class ImmPtlChunkTracking {
         // flush pending-sending chunks
         Set<ServerPlayer> playersViewingRegion = new HashSet<>();
         ResourceKey<Level> dimension = world.dimension();
-        for (int x = lowPos.x; x <= highPos.x; x++) {
-            for (int z = lowPos.z; z <= highPos.z; z++) {
+        for (int x = lowPos.x(); x <= highPos.x(); x++) {
+            for (int z = lowPos.z(); z <= highPos.z(); z++) {
                 Object2ObjectOpenHashMap<ServerPlayer, PlayerWatchRecord> rec =
                         getWatchRecordForChunk(dimension, x, z);
                 if (rec != null) {
@@ -642,8 +642,8 @@ public class ImmPtlChunkTracking {
 
         IEChunkMap chunkMap = (IEChunkMap) world.getChunkSource().chunkMap;
 
-        for (int x = lowPos.x; x <= highPos.x; x++) {
-            for (int z = lowPos.z; z <= highPos.z; z++) {
+        for (int x = lowPos.x(); x <= highPos.x(); x++) {
+            for (int z = lowPos.z(); z <= highPos.z(); z++) {
                 long chunkPosLong = ChunkPos.pack(x, z);
 
                 ChunkHolder chunkHolder = chunkMap.ip_getChunkHolder(chunkPosLong);
