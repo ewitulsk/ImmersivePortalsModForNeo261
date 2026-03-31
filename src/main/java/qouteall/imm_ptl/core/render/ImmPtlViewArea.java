@@ -56,7 +56,8 @@ public class ImmPtlViewArea extends ViewArea {
     }
 
     private final SectionRenderDispatcher factory;
-    private final Long2ObjectOpenHashMap<Column> columnMap = new Long2ObjectOpenHashMap<>();
+    // ConcurrentHashMap for thread safety — SectionOcclusionGraph reads from background threads
+    private final java.util.concurrent.ConcurrentHashMap<Long, Column> columnMap = new java.util.concurrent.ConcurrentHashMap<>();
     private final Long2ObjectOpenHashMap<Preset> presets = new Long2ObjectOpenHashMap<>();
     private Preset currentPreset = null;
 
@@ -138,6 +139,10 @@ public class ImmPtlViewArea extends ViewArea {
     public void repositionCamera(net.minecraft.core.SectionPos cameraSectionPos) {
         net.minecraft.util.profiling.Profiler.get().push("built_section_storage");
 
+        // Must update cameraSectionPos for vanilla's containsSection/getRenderSection to work
+        // Access transformer makes this field public (accesstransformer.cfg)
+        this.cameraSectionPos = cameraSectionPos;
+
         int cameraChunkX = cameraSectionPos.x();
         int cameraChunkZ = cameraSectionPos.z();
         ChunkPos cameraChunkPos = new ChunkPos(
@@ -155,13 +160,29 @@ public class ImmPtlViewArea extends ViewArea {
         this.sections = preset.data;
         this.currentPreset = preset;
 
+        org.slf4j.LoggerFactory.getLogger("ImmPtlViewArea").info(
+            "[ImmPtl ViewDebug] repositionCamera({},{},{}) presetSections={} columnMapSize={} viewDist={} gridSize={}x{}x{}",
+            cameraSectionPos.x(), cameraSectionPos.y(), cameraSectionPos.z(),
+            preset.data.length, columnMap.size(), viewDistance,
+            sectionGridSizeX, sectionGridSizeY, sectionGridSizeZ
+        );
+
         net.minecraft.util.profiling.Profiler.get().pop();
     }
+
+    private static final java.util.concurrent.atomic.AtomicInteger debugSetDirtyCount = new java.util.concurrent.atomic.AtomicInteger();
 
     @Override
     public void setDirty(int cx, int cy, int cz, boolean isImportant) {
         RenderSection builtChunk = provideBuiltChunkByChunkPos(cx, cy, cz);
         builtChunk.setDirty(isImportant);
+        int count = debugSetDirtyCount.incrementAndGet();
+        if (count <= 5 || count % 100 == 0) {
+            org.slf4j.LoggerFactory.getLogger("ImmPtlViewArea").info(
+                "[ImmPtl ViewDebug] setDirty({},{},{}) important={} sectionNode={} columnMapSize={}",
+                cx, cy, cz, isImportant, builtChunk.getSectionNode(), columnMap.size()
+            );
+        }
     }
 
     public RenderSection provideBuiltChunkByChunkPos(int cx, int cy, int cz) {
@@ -240,7 +261,11 @@ public class ImmPtlViewArea extends ViewArea {
     }
 
     public Column provideColumn(long sectionPos) {
-        return columnMap.computeIfAbsent(sectionPos, this::createColumn);
+        Column existing = columnMap.get(sectionPos);
+        if (existing != null) return existing;
+        Column newCol = createColumn(sectionPos);
+        Column prev = columnMap.putIfAbsent(sectionPos, newCol);
+        return prev != null ? prev : newCol;
     }
 
     private Column createColumn(long sectionPos) {
@@ -315,7 +340,7 @@ public class ImmPtlViewArea extends ViewArea {
 
         ArrayDeque<RenderSection> toDelete = new ArrayDeque<>();
 
-        columnMap.long2ObjectEntrySet().removeIf(entry -> {
+        columnMap.entrySet().removeIf(entry -> {
             Column column = entry.getValue();
 
             boolean shouldRemove = currentTime - column.mark > timeThreshold;
@@ -420,6 +445,72 @@ public class ImmPtlViewArea extends ViewArea {
         } else {
             return null;
         }
+    }
+
+    // Debug counters for getRenderSection
+    private static final java.util.concurrent.atomic.AtomicInteger debugPresetHit = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger debugPresetMiss = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger debugColumnHit = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger debugColumnMiss = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger debugOutOfBounds = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger debugTotalCalls = new java.util.concurrent.atomic.AtomicInteger();
+    private static long debugLastLogTime = 0;
+
+    @Override
+    protected SectionRenderDispatcher.@Nullable RenderSection getRenderSection(long sectionNode) {
+        int sectionX = net.minecraft.core.SectionPos.x(sectionNode);
+        int sectionY = net.minecraft.core.SectionPos.y(sectionNode);
+        int sectionZ = net.minecraft.core.SectionPos.z(sectionNode);
+
+        debugTotalCalls.incrementAndGet();
+
+        int offsetY = sectionY - minSectionY;
+        if (offsetY < 0 || offsetY >= sectionGridSizeY) {
+            debugOutOfBounds.incrementAndGet();
+            return null;
+        }
+
+        // First try the sections array (from the current preset)
+        RenderSection[] currentSections = this.sections;
+        if (currentSections != null) {
+            int gridX = Math.floorMod(sectionX, sectionGridSizeX);
+            int gridZ = Math.floorMod(sectionZ, sectionGridSizeZ);
+            int index = (gridZ * sectionGridSizeY + offsetY) * sectionGridSizeX + gridX;
+            if (index >= 0 && index < currentSections.length) {
+                RenderSection section = currentSections[index];
+                if (section != null && section.getSectionNode() == sectionNode) {
+                    debugPresetHit.incrementAndGet();
+                    return section;
+                } else {
+                    debugPresetMiss.incrementAndGet();
+                }
+            }
+        }
+
+        // Fallback: check the column map
+        long chunkPos = ChunkPos.pack(sectionX, sectionZ);
+        Column column = columnMap.get(chunkPos);
+        if (column == null) {
+            debugColumnMiss.incrementAndGet();
+            return null;
+        }
+        debugColumnHit.incrementAndGet();
+        return column.sections[offsetY];
+    }
+
+    public static void logDebugStats() {
+        long now = System.currentTimeMillis();
+        if (now - debugLastLogTime < 3000) return;
+        debugLastLogTime = now;
+        org.slf4j.LoggerFactory.getLogger("ImmPtlViewArea").info(
+            "[ImmPtl ViewDebug] getRenderSection stats: total={} presetHit={} presetMiss={} colHit={} colMiss={} oob={}",
+            debugTotalCalls.getAndSet(0),
+            debugPresetHit.getAndSet(0),
+            debugPresetMiss.getAndSet(0),
+            debugColumnHit.getAndSet(0),
+            debugColumnMiss.getAndSet(0),
+            debugOutOfBounds.getAndSet(0)
+        );
     }
 
     // NOTE it may be accessed from another thread

@@ -16,25 +16,27 @@ public interface IENoiseRouterData {
     static NoiseRouter ip_end(HolderGetter<DensityFunction> holderGetter){
         throw new RuntimeException();
     }
-    
-    @Invoker("noNewCaves")
-    static NoiseRouter ip_noNewCaves(HolderGetter<DensityFunction> holderGetter, HolderGetter<NormalNoise.NoiseParameters> holderGetter2, DensityFunction densityFunction){
+
+    @Invoker("simpleRouter")
+    static NoiseRouter ip_simpleRouter(DensityFunction densityFunction) {
         throw new RuntimeException();
     }
-    
+
+    @Invoker("postProcess")
+    static DensityFunction ip_postProcess(DensityFunction densityFunction) {
+        throw new RuntimeException();
+    }
+
     @Invoker("slideEndLike")
     static DensityFunction ip_slideEndLike(DensityFunction densityFunction, int i, int j) {
         throw new RuntimeException();
     }
-    
+
     @Invoker("getFunction")
     static DensityFunction ip_getFunction(HolderGetter<DensityFunction> holderGetter, ResourceKey<DensityFunction> resourceKey) {
         throw new RuntimeException();
     }
-    
+
     @Accessor("BASE_3D_NOISE_END")
     static ResourceKey<DensityFunction> get_BASE_3D_NOISE_END(){throw new RuntimeException();}
-    
-    
-    
 }

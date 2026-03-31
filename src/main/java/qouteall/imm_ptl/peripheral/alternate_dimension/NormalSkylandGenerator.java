@@ -117,12 +117,13 @@ public class NormalSkylandGenerator extends NoiseBasedChunkGenerator {
             intrinsicSkylandNGS.noiseSettings(),
             intrinsicSkylandNGS.defaultBlock(),
             intrinsicSkylandNGS.defaultFluid(),
-            IENoiseRouterData.ip_noNewCaves(
-                densityFunctionHolderGetter,
-                noiseParametersHolderGetter,
-                IENoiseRouterData.ip_slideEndLike(IENoiseRouterData.ip_getFunction( //TODO @Nick1st This is a change to Final density (starting after Squeeze -> Mul -> Interpolated -> Blend density -> Add -> Mul
-                    densityFunctionHolderGetter, IENoiseRouterData.get_BASE_3D_NOISE_END()
-                ), 0, 128)
+            // noNewCaves was removed in MC 26.1; replicate as simpleRouter(postProcess(slide))
+            IENoiseRouterData.ip_simpleRouter(
+                IENoiseRouterData.ip_postProcess(
+                    IENoiseRouterData.ip_slideEndLike(IENoiseRouterData.ip_getFunction( //TODO @Nick1st This is a change to Final density (starting after Squeeze -> Mul -> Interpolated -> Blend density -> Add -> Mul
+                        densityFunctionHolderGetter, IENoiseRouterData.get_BASE_3D_NOISE_END()
+                    ), 0, 128)
+                )
             ),
             intrinsicSkylandNGS.surfaceRule(),
             intrinsicSkylandNGS.spawnTarget(),

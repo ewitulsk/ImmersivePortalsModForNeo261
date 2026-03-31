@@ -266,6 +266,11 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     // Camera transformation is handled elsewhere now
     
     @Override
+    public Lightmap ip_getLightmapTextureManager() {
+        return lightmap;
+    }
+
+    @Override
     public void ip_setLightmapTextureManager(Lightmap manager) {
         lightmap = manager;
     }
@@ -290,5 +295,25 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     public void ip_setIsRenderingPanorama(boolean cond) {
         // panoramicMode field removed in MC 26.1 (now on CameraRenderState) - no-op
     }
-    
+
+    @Shadow
+    private void extractCamera(DeltaTracker deltaTracker, float worldPartialTicks, float cameraEntityPartialTicks) {}
+
+    @Override
+    public void ip_extractCamera(DeltaTracker deltaTracker) {
+        float worldPartialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
+        float cameraEntityPartialTicks = mainCamera.getCameraEntityPartialTicks(deltaTracker);
+        extractCamera(deltaTracker, worldPartialTicks, cameraEntityPartialTicks);
+    }
+
+    @Shadow @Final private net.minecraft.client.renderer.fog.FogRenderer fogRenderer;
+    @Shadow @Final private net.minecraft.client.renderer.ProjectionMatrixBuffer levelProjectionMatrixBuffer;
+    @Shadow @Final private com.mojang.blaze3d.resource.CrossFrameResourcePool resourcePool;
+
+    @Override
+    public net.minecraft.client.renderer.fog.FogRenderer ip_getFogRenderer() { return fogRenderer; }
+    @Override
+    public net.minecraft.client.renderer.ProjectionMatrixBuffer ip_getLevelProjectionMatrixBuffer() { return levelProjectionMatrixBuffer; }
+    @Override
+    public com.mojang.blaze3d.resource.CrossFrameResourcePool ip_getResourcePool() { return resourcePool; }
 }

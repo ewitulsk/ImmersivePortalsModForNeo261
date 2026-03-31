@@ -250,6 +250,13 @@ public class ImmPtlNetworkConfig {
     }
     
     private static void onClientJoin() {
+        // On integrated server, the mod is always present on both sides.
+        // The config channel registration is TODO, so force serverVersion for singleplayer.
+        if (serverVersion == null && net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer()) {
+            serverVersion = immPtlVersion;
+            LOGGER.info("[ImmPtl] Integrated server detected, forcing serverVersion to {}", immPtlVersion);
+        }
+
         if (serverVersion == null) {
             warnServerMissingImmPtl();
         }

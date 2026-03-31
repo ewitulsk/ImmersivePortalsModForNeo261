@@ -23,6 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import qouteall.imm_ptl.core.IPCGlobal;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -74,6 +75,21 @@ public class PortalWandItem extends Item {
         NeoForge.EVENT_BUS.addListener(ClientCleanupEvent.class, e -> ClientPortalWandPortalCreation.reset());
         NeoForge.EVENT_BUS.addListener(ClientCleanupEvent.class, e -> ClientPortalWandPortalDrag.reset());
         NeoForge.EVENT_BUS.addListener(ClientCleanupEvent.class, e -> ClientPortalWandPortalCopy.reset());
+
+        NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.AfterOpaqueFeatures.class, event -> {
+            LocalPlayer player = Minecraft.getInstance().player;
+            if (player == null) return;
+            ItemStack itemStack = player.getMainHandItem();
+            if (itemStack.getItem() != instance) return;
+            net.minecraft.client.Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+            double camX = camera.position().x;
+            double camY = camera.position().y;
+            double camZ = camera.position().z;
+            MultiBufferSource.BufferSource bufferSource =
+                Minecraft.getInstance().renderBuffers().bufferSource();
+            clientRender(player, itemStack, event.getPoseStack(), bufferSource, camX, camY, camZ);
+            bufferSource.endBatch();
+        });
     }
     
     public static void addIntoCreativeTag(CreativeModeTab.Output entries) {

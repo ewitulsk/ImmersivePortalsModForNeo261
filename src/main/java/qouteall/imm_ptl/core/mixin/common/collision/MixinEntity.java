@@ -159,7 +159,11 @@ public abstract class MixinEntity implements IEEntity, ImmPtlEntityExtension {
         )
     )
     private AABB redirectBoundingBoxInCheckingBlockCollision(Entity entity, Vec3 pos) {
-        return ip_getActiveCollisionBox(((MixinEntity) (Object) entity).makeBoundingBox(pos));
+        AABB original = ((MixinEntity) (Object) entity).makeBoundingBox(pos);
+        AABB active = ip_getActiveCollisionBox(original);
+        // ip_getActiveCollisionBox can return null when fully clipped by portal.
+        // Return original box to avoid NPE in deflate() call.
+        return active != null ? active : original;
     }
 
     @Shadow

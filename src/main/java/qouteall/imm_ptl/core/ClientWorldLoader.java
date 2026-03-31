@@ -48,7 +48,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @SuppressWarnings("resource")
-//@OnlyIn(Dist.CLIENT)
+//@OnlyIn(Dist.getClient())
 public class ClientWorldLoader {
     private static final Logger LOGGER = LoggerFactory.getLogger(ClientWorldLoader.class);
     
@@ -63,8 +63,19 @@ public class ClientWorldLoader {
     
     public static @Nullable Map<ResourceKey<Level>, ResourceKey<DimensionType>> dimIdToDimTypeId;
 
-    private static final Minecraft CLIENT = Minecraft.getInstance();
-    
+    // MC 26.1: Minecraft.getInstance() may return null during early class loading.
+    // Lazy-initialized to avoid NPE when this class is loaded before Minecraft is constructed.
+    private static Minecraft CLIENT = null;
+
+    private static Minecraft getClient() {
+        Minecraft c = CLIENT;
+        if (c == null) {
+            c = Minecraft.getInstance();
+            CLIENT = c;
+        }
+        return c;
+    }
+
     private static boolean isInitialized = false;
     
     private static boolean isCreatingClientWorld = false;
@@ -102,13 +113,13 @@ public class ClientWorldLoader {
         if (IPCGlobal.isClientRemoteTickingEnabled) {
             isClientRemoteTicking = true;
             CLIENT_WORLD_MAP.values().forEach(world -> {
-                if (CLIENT.level != world) {
+                if (getClient().level != world) {
                     tickRemoteWorld(world);
                 }
             });
             WORLD_RENDERER_MAP.values().forEach(worldRenderer -> {
-                if (worldRenderer != CLIENT.levelRenderer) {
-                    worldRenderer.tick(CLIENT.gameRenderer.getMainCamera());
+                if (worldRenderer != getClient().levelRenderer) {
+                    worldRenderer.tick(getClient().gameRenderer.getMainCamera());
                 }
             });
             isClientRemoteTicking = false;
@@ -117,13 +128,13 @@ public class ClientWorldLoader {
         boolean lightmapTextureConflict = false;
         for (DimensionRenderHelper helper : RENDER_HELPER_MAP.values()) {
             helper.tick();
-            if (helper.world != CLIENT.level) {
-                if (helper.lightmapTexture == ((qouteall.imm_ptl.core.ducks.IEGameRenderer) CLIENT.gameRenderer).ip_getLightmapTextureManager()) {
-                    assert CLIENT.level != null;
+            if (helper.world != getClient().level) {
+                if (helper.lightmapTexture == ((qouteall.imm_ptl.core.ducks.IEGameRenderer) getClient().gameRenderer).ip_getLightmapTextureManager()) {
+                    assert getClient().level != null;
                     LOGGER.info(
                         "Lightmap Texture Conflict {} {}",
                         helper.world.dimension().identifier(),
-                        CLIENT.level.dimension().identifier()
+                        getClient().level.dimension().identifier()
                     );
                     lightmapTextureConflict = true;
                 }
@@ -149,7 +160,7 @@ public class ClientWorldLoader {
                 newWorld.tickEntities();
                 newWorld.tick(() -> true);
                 
-                if (!CLIENT.isPaused()) {
+                if (!getClient().isPaused()) {
                     tickRemoteWorldRandomTicksClient(newWorld, nearbyPortals);
                 }
                 
@@ -171,11 +182,11 @@ public class ClientWorldLoader {
         nearbyPortals.stream().filter(
             portal -> portal.getDestDim() == newWorld.dimension()
         ).findFirst().ifPresent(portal -> {
-            assert CLIENT.player != null;
-            Vec3 playerPos = CLIENT.player.position();
+            assert getClient().player != null;
+            Vec3 playerPos = getClient().player.position();
             Vec3 center = portal.transformPoint(playerPos);
             
-            Camera camera = CLIENT.gameRenderer.getMainCamera();
+            Camera camera = getClient().gameRenderer.getMainCamera();
             Vec3 oldCameraPos = camera.position();
             
             ((IECamera) camera).portal_setPos(center);
@@ -187,7 +198,7 @@ public class ClientWorldLoader {
                 );
             }
             
-            CLIENT.particleEngine.tick();
+            getClient().particleEngine.tick();
             
             ((IECamera) camera).portal_setPos(oldCameraPos);
         });
@@ -214,30 +225,30 @@ public class ClientWorldLoader {
     
     private static void disposeWorldRenderer(LevelRenderer worldRenderer) {
         worldRenderer.setLevel(null);
-        if (worldRenderer != CLIENT.levelRenderer) {
+        if (worldRenderer != getClient().levelRenderer) {
             worldRenderer.close();
             ((IEWorldRenderer) worldRenderer).portal_fullyDispose();
         }
     }
     
     private static void disposeDimensionDynamically(ResourceKey<Level> dimension) {
-        Validate.notNull(CLIENT.player, "player is null");
-        Validate.notNull(CLIENT.level, "level is null");
+        Validate.notNull(getClient().player, "player is null");
+        Validate.notNull(getClient().level, "level is null");
         Validate.isTrue(
-            CLIENT.level.dimension() != dimension,
+            getClient().level.dimension() != dimension,
             "Cannot dispose current dimension"
         );
         Validate.isTrue(
-            CLIENT.player.level().dimension() != dimension,
+            getClient().player.level().dimension() != dimension,
             "Cannot dispose current dimension"
         );
-        Validate.isTrue(CLIENT.isSameThread(), "not on client thread");
+        Validate.isTrue(getClient().isSameThread(), "not on client thread");
         
         LevelRenderer worldRenderer = WORLD_RENDERER_MAP.get(dimension);
         disposeWorldRenderer(worldRenderer);
         WORLD_RENDERER_MAP.remove(dimension);
         
-        Validate.isTrue(CLIENT.levelRenderer != worldRenderer);
+        Validate.isTrue(getClient().levelRenderer != worldRenderer);
         
         ClientLevel clientWorld = CLIENT_WORLD_MAP.get(dimension);
         ((IEClientWorld) clientWorld).ip_resetWorldRendererRef();
@@ -258,7 +269,7 @@ public class ClientWorldLoader {
             LOGGER.error("The entities of that dimension was not cleared before removal");
         }
         
-        CLIENT.gameRenderer.resetData();
+        getClient().gameRenderer.resetData();
 
         NeoForge.EVENT_BUS.post(new DimensionEvents.CLIENT_DIMENSION_DYNAMIC_REMOVE_EVENT(dimension));
     }
@@ -297,7 +308,7 @@ public class ClientWorldLoader {
     @NotNull
     public static ClientLevel getWorld(ResourceKey<Level> dimension) {
         Validate.notNull(dimension, "dimension is null");
-        Validate.isTrue(CLIENT.isSameThread());
+        Validate.isTrue(getClient().isSameThread());
         
         initializeIfNeeded();
         
@@ -317,7 +328,7 @@ public class ClientWorldLoader {
     @Nullable
     public static ClientLevel getOptionalWorld(ResourceKey<Level> dimension) {
         Validate.notNull(dimension, "dimension is null");
-        Validate.isTrue(CLIENT.isSameThread(), "not on client thread");
+        Validate.isTrue(getClient().isSameThread(), "not on client thread");
         
         if (getServerDimensions().contains(dimension)) {
             return getWorld(dimension);
@@ -347,28 +358,28 @@ public class ClientWorldLoader {
     public static void initializeIfNeeded() {
         if (!isInitialized) {
             Validate.isTrue(
-                CLIENT.level != null, "level is null"
+                getClient().level != null, "level is null"
             );
             // note: client.levelRenderer is not necessarily not null due to mixin
             Validate.isTrue(
-                CLIENT.levelRenderer != null, "levelRenderer is null"
+                getClient().levelRenderer != null, "levelRenderer is null"
             );
             
             Validate.notNull(
-                CLIENT.player,
+                getClient().player,
                 "player is null. This may be caused by prior initialization failure. The log may provide useful information."
             );
             Validate.isTrue(
-                CLIENT.player.level() == CLIENT.level,
+                getClient().player.level() == getClient().level,
                 "The player level is not the same as client level"
             );
             
-            ResourceKey<Level> playerDimension = CLIENT.level.dimension();
-            CLIENT_WORLD_MAP.put(playerDimension, CLIENT.level);
-            WORLD_RENDERER_MAP.put(playerDimension, CLIENT.levelRenderer);
+            ResourceKey<Level> playerDimension = getClient().level.dimension();
+            CLIENT_WORLD_MAP.put(playerDimension, getClient().level);
+            WORLD_RENDERER_MAP.put(playerDimension, getClient().levelRenderer);
             RENDER_HELPER_MAP.put(
-                CLIENT.level.dimension(),
-                new DimensionRenderHelper(CLIENT.level)
+                getClient().level.dimension(),
+                new DimensionRenderHelper(getClient().level)
             );
             
             isInitialized = true;
@@ -377,8 +388,8 @@ public class ClientWorldLoader {
     
     @SuppressWarnings("DataFlowIssue")
     private static ClientLevel createSecondaryClientWorld(ResourceKey<Level> dimension) {
-        Validate.notNull(CLIENT.player, "player is null");
-        Validate.isTrue(CLIENT.isSameThread(), "not on client thread");
+        Validate.notNull(getClient().player, "player is null");
+        Validate.isTrue(getClient().isSameThread(), "not on client thread");
         
         Set<ResourceKey<Level>> dimIds = getServerDimensions();
         if (!dimIds.contains(dimension)) {
@@ -392,19 +403,19 @@ public class ClientWorldLoader {
         int chunkLoadDistance = 3; // my own chunk manager doesn't need it
         
         LevelRenderer worldRenderer = new LevelRenderer(
-            CLIENT,
-            CLIENT.getEntityRenderDispatcher(),
-            CLIENT.getBlockEntityRenderDispatcher(),
-            CLIENT.renderBuffers(),
-            CLIENT.gameRenderer.getGameRenderState(),
-            CLIENT.gameRenderer.getFeatureRenderDispatcher()
+            getClient(),
+            getClient().getEntityRenderDispatcher(),
+            getClient().getBlockEntityRenderDispatcher(),
+            getClient().renderBuffers(),
+            getClient().gameRenderer.getGameRenderState(),
+            getClient().gameRenderer.getFeatureRenderDispatcher()
         );
         
         ClientLevel newWorld;
         try {
-            ClientPacketListener mainNetHandler = CLIENT.player.connection;
-            assert CLIENT.level != null;
-            Map<String, MapItemSavedData> mapData = ((IEClientLevel_Accessor) CLIENT.level).ip_getMapData();
+            ClientPacketListener mainNetHandler = getClient().player.connection;
+            assert getClient().level != null;
+            Map<String, MapItemSavedData> mapData = ((IEClientLevel_Accessor) getClient().level).ip_getMapData();
 
             Validate.notNull(
                 dimIdToDimTypeId, "dimension type mapping is missing"
@@ -419,9 +430,9 @@ public class ClientWorldLoader {
             }
 
             ClientLevel.ClientLevelData currentProperty =
-                (ClientLevel.ClientLevelData) ((IEWorld) CLIENT.level).ip_getLevelData();
+                (ClientLevel.ClientLevelData) ((IEWorld) getClient().level).ip_getLevelData();
             RegistryAccess registryManager = mainNetHandler.registryAccess();
-            int simulationDistance = CLIENT.level.getServerSimulationDistance();
+            int simulationDistance = getClient().level.getServerSimulationDistance();
             
             Holder<DimensionType> dimensionType = registryManager
                 .lookupOrThrow(Registries.DIMENSION_TYPE)
@@ -442,20 +453,20 @@ public class ClientWorldLoader {
                 chunkLoadDistance,
                 simulationDistance,// seems that client world does not use this
                 worldRenderer,
-                CLIENT.level.isDebug(),
-                CLIENT.level.getBiomeManager().biomeZoomSeed,
-                CLIENT.level.getSeaLevel()
+                getClient().level.isDebug(),
+                getClient().level.getBiomeManager().biomeZoomSeed,
+                getClient().level.getSeaLevel()
             );
             
             // all worlds share the same map data map
             ((IEClientLevel_Accessor) newWorld).ip_setMapData(mapData);
 
             // all worlds share the same tick rate manager
-            ((IEClientWorld) newWorld).ip_setTickRateManager(CLIENT.level.tickRateManager());
+            ((IEClientWorld) newWorld).ip_setTickRateManager(getClient().level.tickRateManager());
 
             worldRenderer.setLevel(newWorld);
 
-            worldRenderer.onResourceManagerReload(CLIENT.getResourceManager());
+            worldRenderer.onResourceManagerReload(getClient().getResourceManager());
 
             CLIENT_WORLD_MAP.put(dimension, newWorld);
             WORLD_RENDERER_MAP.put(dimension, worldRenderer);
@@ -479,8 +490,8 @@ public class ClientWorldLoader {
     }
     
     public static Set<ResourceKey<Level>> getServerDimensions() {
-        assert CLIENT.player != null;
-        return CLIENT.player.connection.levels();
+        assert getClient().player != null;
+        return getClient().player.connection.levels();
     }
     
     public static Collection<ClientLevel> getClientWorlds() {
@@ -493,9 +504,9 @@ public class ClientWorldLoader {
     
     @SuppressWarnings("Convert2MethodRef")
     public static void _onWorldRendererReloaded() {
-        Validate.isTrue(CLIENT.isSameThread());
-        if (CLIENT.level != null) {
-            LOGGER.info("WorldRenderer reloaded {}", CLIENT.level.dimension().identifier());
+        Validate.isTrue(getClient().isSameThread());
+        if (getClient().level != null) {
+            LOGGER.info("WorldRenderer reloaded {}", getClient().level.dimension().identifier());
         }
         
         if (isReloadingOtherWorldRenderers) {
@@ -511,7 +522,7 @@ public class ClientWorldLoader {
         isReloadingOtherWorldRenderers = true;
         
         List<ResourceKey<Level>> toReload = WORLD_RENDERER_MAP.keySet().stream()
-            .filter(d -> d != CLIENT.level.dimension()).toList();
+            .filter(d -> d != getClient().level.dimension()).toList();
         
         for (ResourceKey<Level> dim : toReload) {
             ClientLevel world = CLIENT_WORLD_MAP.get(dim);
@@ -521,7 +532,7 @@ public class ClientWorldLoader {
                 () -> {
                     // cannot be replaced into method reference
                     // because levelRenderer field is actually mutable
-                    CLIENT.levelRenderer.allChanged();
+                    getClient().levelRenderer.allChanged();
                 }
             );
         }
@@ -534,14 +545,14 @@ public class ClientWorldLoader {
      */
     @SuppressWarnings({"ReassignedVariable", "DataFlowIssue"})
     public static <T> T withSwitchedWorld(ClientLevel newWorld, Supplier<T> supplier) {
-        Validate.isTrue(CLIENT.isSameThread(), "not on client thread");
-        Validate.isTrue(CLIENT.player != null, "player is null");
+        Validate.isTrue(getClient().isSameThread(), "not on client thread");
+        Validate.isTrue(getClient().player != null, "player is null");
         
-        ClientPacketListener networkHandler = CLIENT.getConnection();
+        ClientPacketListener networkHandler = getClient().getConnection();
         assert networkHandler != null;
         
-        ClientLevel originalWorld = CLIENT.level;
-        LevelRenderer originalWorldRenderer = CLIENT.levelRenderer;
+        ClientLevel originalWorld = getClient().level;
+        LevelRenderer originalWorldRenderer = getClient().levelRenderer;
         ClientLevel originalNetHandlerWorld = networkHandler.getLevel();
         boolean originalIsWorldSwitched = isWorldSwitched;
         
@@ -549,9 +560,9 @@ public class ClientWorldLoader {
         
         Validate.notNull(newWorldRenderer, "new world renderer is null");
         
-        CLIENT.level = newWorld;
-        ((IEParticleManager) CLIENT.particleEngine).ip_setWorld(newWorld);
-        ((IEMinecraftClient) CLIENT).ip_setWorldRenderer(newWorldRenderer);
+        getClient().level = newWorld;
+        ((IEParticleManager) getClient().particleEngine).ip_setWorld(newWorld);
+        ((IEMinecraftClient) getClient()).ip_setWorldRenderer(newWorldRenderer);
         ((IEClientPlayNetworkHandler) networkHandler).ip_setWorld(newWorld);
         isWorldSwitched = true;
         
@@ -559,16 +570,16 @@ public class ClientWorldLoader {
             return supplier.get();
         }
         finally {
-            if (CLIENT.level != newWorld) {
+            if (getClient().level != newWorld) {
                 LOGGER.error("Respawn packet should not be redirected");
-                originalWorld = CLIENT.level;
-                originalWorldRenderer = CLIENT.levelRenderer;
+                originalWorld = getClient().level;
+                originalWorldRenderer = getClient().levelRenderer;
                 // client.levelRenderer is not final by mixin.
             }
             
-            CLIENT.level = originalWorld;
-            ((IEMinecraftClient) CLIENT).ip_setWorldRenderer(originalWorldRenderer);
-            ((IEParticleManager) CLIENT.particleEngine).ip_setWorld(originalWorld);
+            getClient().level = originalWorld;
+            ((IEMinecraftClient) getClient()).ip_setWorldRenderer(originalWorldRenderer);
+            ((IEParticleManager) getClient().particleEngine).ip_setWorld(originalWorld);
             ((IEClientPlayNetworkHandler) networkHandler).ip_setWorld(originalNetHandlerWorld);
             isWorldSwitched = originalIsWorldSwitched;
         }

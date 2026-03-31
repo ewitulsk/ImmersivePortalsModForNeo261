@@ -21,9 +21,12 @@ public class EntitySync {
     /**
      * regarding the players in all dimensions
      */
+    private static int debugUpdateCount = 0;
+
     public static void update(MinecraftServer server) {
         net.minecraft.util.profiling.Profiler.get().push("ip_entity_tracking_update");
-        
+        debugUpdateCount++;
+
         for (ServerLevel world : server.getAllLevels()) {
             PacketRedirection.withForceRedirect(
                 world,
@@ -32,10 +35,20 @@ public class EntitySync {
                     Int2ObjectMap<ChunkMap.TrackedEntity> entityTrackerMap =
                         ((IEChunkMap) chunkMap).ip_getEntityTrackerMap();
                     DistanceManager distanceManager = chunkMap.getDistanceManager();
-                    
+
+                    int portalCount = 0;
                     for (ChunkMap.TrackedEntity trackedEntity : entityTrackerMap.values()) {
                         IETrackedEntity ieTrackedEntity = (IETrackedEntity) trackedEntity;
+                        if (ieTrackedEntity.ip_getEntity() instanceof qouteall.imm_ptl.core.portal.Portal) {
+                            portalCount++;
+                        }
                         ieTrackedEntity.ip_updateEntityTrackingStatus();
+                    }
+                    if (debugUpdateCount % 13 == 1 && portalCount > 0) {
+                        org.slf4j.LoggerFactory.getLogger("ImmPtlEntitySync").info(
+                            "[ImmPtl EntityDebug] update dim={} trackedEntities={} portals={}",
+                            world.dimension().identifier(), entityTrackerMap.size(), portalCount
+                        );
                     }
                 }
             );

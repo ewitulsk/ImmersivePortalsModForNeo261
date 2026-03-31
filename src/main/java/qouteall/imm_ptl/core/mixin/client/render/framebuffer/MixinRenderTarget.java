@@ -121,6 +121,9 @@ public abstract class MixinRenderTarget implements IEFrameBuffer {
     public void ip_setIsStencilBufferEnabledAndReload(boolean cond) {
         if (isStencilBufferEnabled != cond) {
             isStencilBufferEnabled = cond;
+            // MC 26.1: useStencil is the native field that controls stencil buffer creation.
+            // Access transformer makes it non-final so we can set it.
+            ((RenderTarget) (Object) this).useStencil = cond;
             resize(width, height);
         }
     }

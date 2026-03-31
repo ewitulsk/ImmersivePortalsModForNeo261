@@ -79,7 +79,8 @@ public abstract class MixinChunkMap_E implements IEChunkMap {
     /**
      * Managed by {@link EntitySync}
      */
-    @Inject(method = "Lnet/minecraft/server/level/ChunkMap;tick(Ljava/util/function/BooleanSupplier;)V", at = @At("HEAD"), cancellable = true)
+    // MC 26.1: entity tracking tick moved from tick(BooleanSupplier) to tick() (no args)
+    @Inject(method = "Lnet/minecraft/server/level/ChunkMap;tick()V", at = @At("HEAD"), cancellable = true)
     private void onTickEntityMovement(CallbackInfo ci) {
         ci.cancel();
     }

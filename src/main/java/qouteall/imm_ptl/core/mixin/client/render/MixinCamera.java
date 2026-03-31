@@ -35,9 +35,6 @@ public abstract class MixinCamera implements IECamera {
     @Shadow
     protected abstract void setPosition(Vec3 vec3d_1);
 
-    @Shadow
-    public abstract Entity getEntity();
-
     // MC 26.1: setup(BlockGetter, Entity, boolean, boolean, float) removed
     // Camera now uses update(DeltaTracker) for setup
     @Inject(

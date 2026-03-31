@@ -61,7 +61,8 @@ import java.util.function.Function;
 public class ClientTeleportationManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     
-    public static final Minecraft client = Minecraft.getInstance();
+    // Non-final: Minecraft.getInstance() may be null during early class loading in MC 26.1
+    public static Minecraft client = Minecraft.getInstance();
     
     public static long tickTimeForTeleportation = 0;
     private static long lastTeleportGameTime = 0;
@@ -119,13 +120,19 @@ public class ClientTeleportationManager {
         if (IPGlobal.disableTeleportation) {
             return;
         }
-        
+
+        // Lazy init: Minecraft.getInstance() may have been null during class loading
+        if (client == null) {
+            client = Minecraft.getInstance();
+            if (client == null) return;
+        }
+
         isTicking = isTicking_;
-        
+
         teleportationCounter++;
-        
+
         isTeleportingFrame = false;
-        
+
         if (client.level == null || client.player == null) {
             lastPlayerEyePos = null;
             return;

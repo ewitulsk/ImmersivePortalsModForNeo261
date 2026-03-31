@@ -48,12 +48,25 @@ public class CrossPortalViewRendering {
         ).orElse(null);
         
         if (portalHit == null) {
+            // Debug: log occasionally when no portal is found
+            if (System.currentTimeMillis() % 3000 < 50) {
+                org.slf4j.LoggerFactory.getLogger("ImmPtlPortalRender").info(
+                    "[ImmPtl PortalDebug] No portal hit. playerPos={} cameraPos={} level={}",
+                    physicalPlayerHeadPos, isometricAdjustedOriginalCameraPos,
+                    client().level != null ? client().level.dimension().identifier() : "null"
+                );
+            }
             return false;
         }
-        
+
         Portal portal = portalHit.getFirst();
         Vec3 hitPos = portalHit.getSecond();
-        
+
+        org.slf4j.LoggerFactory.getLogger("ImmPtlPortalRender").info(
+            "[ImmPtl PortalDebug] Portal HIT! portal={} hitPos={} canTeleport={}",
+            portal, hitPos, portal.canTeleportEntity(cameraEntity)
+        );
+
         if (!portal.canTeleportEntity(cameraEntity)) {
             return false;
         }

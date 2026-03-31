@@ -19,7 +19,7 @@ public class MixinGui_Overlay {
     private Minecraft minecraft;
     
     @Inject(
-        method = "render", at = @At("RETURN")
+        method = "extractRenderState", at = @At("RETURN")
     )
     private void onRender(
         GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci

@@ -27,7 +27,8 @@ import qouteall.imm_ptl.core.portal.PortalUtils;
 import java.util.function.Supplier;
 
 public class BlockManipulationClient {
-    private static final Minecraft client = Minecraft.getInstance();
+    // Non-final: Minecraft.getInstance() may be null during early class loading in MC 26.1
+    private static Minecraft client = Minecraft.getInstance();
     
     public static ResourceKey<Level> remotePointedDim;
     public static HitResult remoteHitResult;

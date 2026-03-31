@@ -56,11 +56,20 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
     public static final SignalArged<LevelChunk> clientChunkLoadSignal = new SignalArged<>();
     public static final SignalArged<LevelChunk> clientChunkUnloadSignal = new SignalArged<>();
     
+    // Track empty sections for SectionOcclusionGraph BFS propagation.
+    // Without this, UNCOMPILED sections block the BFS and chunks stay invisible.
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet immptlLoadedEmptySections = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+
     public ImmPtlClientChunkMap(ClientLevel clientWorld, int loadDistance) {
         super(clientWorld, 1);
         // the chunk array is unused. make it small by passing 1 as load distance to super constructor
-        
+
         mainThread = ((IEMinecraftClient) Minecraft.getInstance()).ip_getRunningThread();
+    }
+
+    @Override
+    public it.unimi.dsi.fastutil.longs.LongOpenHashSet getLoadedEmptySections() {
+        return immptlLoadedEmptySections;
     }
     
     @Override
@@ -159,6 +168,29 @@ public class ImmPtlClientChunkMap extends ClientChunkCache {
         }
         
         this.level.onChunkLoaded(new ChunkPos(x, z));
+
+        // MC 26.1: Track empty sections for BFS propagation and notify non-empty sections.
+        net.minecraft.world.level.chunk.LevelChunkSection[] chunkSections = worldChunk.getSections();
+        int nonEmptyCount = 0;
+        int emptyCount = 0;
+        for (int sectionIndex = 0; sectionIndex < chunkSections.length; sectionIndex++) {
+            net.minecraft.world.level.chunk.LevelChunkSection section = chunkSections[sectionIndex];
+            long sectionNode = net.minecraft.core.SectionPos.asLong(
+                x, worldChunk.getSectionYFromSectionIndex(sectionIndex), z
+            );
+            if (section.hasOnlyAir()) {
+                // Mark as empty so BFS can propagate through air sections
+                immptlLoadedEmptySections.add(sectionNode);
+                emptyCount++;
+            } else {
+                immptlLoadedEmptySections.remove(sectionNode);
+                nonEmptyCount++;
+                this.level.onSectionBecomingNonEmpty(sectionNode);
+            }
+        }
+        LOGGER.info("[ImmPtl ChunkDebug] replaceWithPacketData chunk [{}, {}] sections={} nonEmpty={} empty={} dim={}",
+            x, z, chunkSections.length, nonEmptyCount, emptyCount, level.dimension().identifier());
+
         O_O.postClientChunkLoadEvent(worldChunk);
         SodiumInterface.invoker.onClientChunkLoaded(level, x, z);
         clientChunkLoadSignal.emit(worldChunk);

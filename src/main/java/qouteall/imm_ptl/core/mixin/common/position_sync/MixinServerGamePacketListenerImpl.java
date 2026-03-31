@@ -218,50 +218,56 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
         this.player.connection.send(lookPacket);
     }
     
+    // MC 26.1: renamed from isPlayerCollidingWithAnythingNew to isEntityCollidingWithAnythingNew
+    // and added Entity parameter
     @Inject(
-        method = "isPlayerCollidingWithAnythingNew", at = @At("HEAD"), cancellable = true
+        method = "isEntityCollidingWithAnythingNew", at = @At("HEAD"), cancellable = true
     )
-    private void onIsPlayerCollidingWithAnythingNew(
-        LevelReader level, AABB playerBB, double newX, double newY, double newZ, CallbackInfoReturnable<Boolean> cir
+    private void onIsEntityCollidingWithAnythingNew(
+        LevelReader level, Entity entity, AABB oldAABB, double newX, double newY, double newZ, CallbackInfoReturnable<Boolean> cir
     ) {
         if (!IPGlobal.crossPortalCollision) {
             return;
         }
-        
+
+        if (!(entity instanceof ServerPlayer)) {
+            return;
+        }
+
         // for this to work, the player's portal collision status must be updated after teleporting
-        
-        AABB activePlayerBB = ((IEEntity) player).ip_getActiveCollisionBox(playerBB);
-        
-        if (activePlayerBB == null) {
+
+        AABB activeOldBB = ((IEEntity) entity).ip_getActiveCollisionBox(oldAABB);
+
+        if (activeOldBB == null) {
             cir.setReturnValue(false);
             return;
         }
-        
-        AABB newBB = this.player.getBoundingBox().move(
-            newX - this.player.getX(), newY - this.player.getY(), newZ - this.player.getZ()
+
+        AABB newBB = entity.getBoundingBox().move(
+            newX - entity.getX(), newY - entity.getY(), newZ - entity.getZ()
         );
-        
-        AABB activeNewBB = ((IEEntity) player).ip_getActiveCollisionBox(newBB);
-        
+
+        AABB activeNewBB = ((IEEntity) entity).ip_getActiveCollisionBox(newBB);
+
         if (activeNewBB == null) {
             cir.setReturnValue(false);
             return;
         }
-        
+
         Iterable<VoxelShape> newBBCollisions =
-            level.getCollisions(this.player, activeNewBB.deflate(1.0E-5F));
-        
-        VoxelShape activePlayerBBShape = Shapes.create(activePlayerBB.deflate(1.0E-5F));
-        
+            level.getCollisions(entity, activeNewBB.deflate(1.0E-5F));
+
+        VoxelShape activeOldBBShape = Shapes.create(activeOldBB.deflate(1.0E-5F));
+
         for (VoxelShape shape : newBBCollisions) {
-            if (!Shapes.joinIsNotEmpty(shape, activePlayerBBShape, BooleanOp.AND)) {
+            if (!Shapes.joinIsNotEmpty(shape, activeOldBBShape, BooleanOp.AND)) {
                 // when a new collision box does not intersect with old bounding box
                 // it's considered as colliding with something new
                 cir.setReturnValue(true);
                 return;
             }
         }
-        
+
         cir.setReturnValue(false);
     }
     
@@ -279,7 +285,7 @@ public abstract class MixinServerGamePacketListenerImpl implements IEServerPlayN
         method = "handleAcceptTeleportPacket",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ServerPlayer;absMoveTo(DDDFF)V"
+            target = "Lnet/minecraft/server/level/ServerPlayer;absSnapTo(DDDFF)V"
         )
     )
     private void onHandleAcceptTeleportPacket(

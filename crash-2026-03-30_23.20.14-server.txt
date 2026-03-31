@@ -1,0 +1,112 @@
+---- Minecraft Crash Report ----
+// I feel sad now :(
+
+Time: 2026-03-30 23:20:14
+Description: Exception in server tick loop
+
+org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError: An unexpected critical error was encountered
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.applyMixins(MixinProcessor.java:381) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinTransformer.transformClass(MixinTransformer.java:253) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at net.neoforged.fml.loading.mixin.FMLMixinClassProcessor.processClass(FMLMixinClassProcessor.java:96) ~[loader-11.0.5.jar:11.0] {}
+	at net.neoforged.fml.classloading.transformation.ClassTransformer.transform(ClassTransformer.java:96) ~[loader-11.0.5.jar:11.0] {}
+	at net.neoforged.fml.classloading.transformation.TransformingClassLoader.maybeTransformClassBytes(TransformingClassLoader.java:47) ~[loader-11.0.5.jar:11.0] {}
+	at net.neoforged.fml.classloading.ModuleClassLoader.readerToClass(ModuleClassLoader.java:224) ~[loader-11.0.5.jar:11.0] {}
+	at net.neoforged.fml.classloading.ModuleClassLoader.loadClass(ModuleClassLoader.java:245) ~[loader-11.0.5.jar:11.0] {}
+	at java.base/java.lang.ClassLoader.loadClass(Unknown Source) ~[?:?] {}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.world.level.levelgen.NoiseGeneratorSettings.dummy(NoiseGeneratorSettings.java:172) ~[minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl_peripheral.mixins.json:common.alternate_dimension.IENoiseGeneratorSettings from mod immersive_portals_core]}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.server.level.ChunkMap.<init>(ChunkMap.java:185) ~[minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl.mixins.json:common.chunk_sync.IEChunkMap_Accessor from mod immersive_portals_core,APP:imm_ptl.mixins.json:common.entity_sync.MixinChunkMap_E from mod immersive_portals_core,APP:imm_ptl.mixins.json:common.chunk_sync.MixinChunkMap_C from mod immersive_portals_core]}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.server.level.ServerChunkCache.<init>(ServerChunkCache.java:104) ~[minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl.mixins.json:common.MixinServerChunkCache from mod immersive_portals_core]}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.server.level.ServerLevel.<init>(ServerLevel.java:274) ~[minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl.mixins.json:common.MixinServerLevel from mod immersive_portals_core,APP:imm_ptl.mixins.json:common.debug.MixinServerLevel_Debug from mod immersive_portals_core]}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.server.MinecraftServer.createLevels(MinecraftServer.java:439) ~[minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl.mixins.json:common.MixinMinecraftServer from mod immersive_portals_core,APP:imm_ptl.mixins.json:common.portal_generation.MixinMinecraftServer_P from mod immersive_portals_core,APP:imm_ptl_peripheral.mixins.json:common.dim_stack.MixinMinecraftServer_DimStack_CVB from mod immersive_portals_core,APP:q_misc_util.mixins.json:MixinMinecraftServer_Misc from mod immersive_portals_core]}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.server.MinecraftServer.loadLevel(MinecraftServer.java:409) ~[minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl.mixins.json:common.MixinMinecraftServer from mod immersive_portals_core,APP:imm_ptl.mixins.json:common.portal_generation.MixinMinecraftServer_P from mod immersive_portals_core,APP:imm_ptl_peripheral.mixins.json:common.dim_stack.MixinMinecraftServer_DimStack_CVB from mod immersive_portals_core,APP:q_misc_util.mixins.json:MixinMinecraftServer_Misc from mod immersive_portals_core]}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.client.server.IntegratedServer.initServer(IntegratedServer.java:102) ~[minecraft-client-patched-26.1.0.17-beta.jar:?] {}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:735) [minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl.mixins.json:common.MixinMinecraftServer from mod immersive_portals_core,APP:imm_ptl.mixins.json:common.portal_generation.MixinMinecraftServer_P from mod immersive_portals_core,APP:imm_ptl_peripheral.mixins.json:common.dim_stack.MixinMinecraftServer_DimStack_CVB from mod immersive_portals_core,APP:q_misc_util.mixins.json:MixinMinecraftServer_Misc from mod immersive_portals_core]}
+	at TRANSFORMER/minecraft@26.1/net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:300) [minecraft-client-patched-26.1.0.17-beta.jar:?] {neoforge:access_transformer,neoforge:access_transformer,neoforge:mixin[APP:imm_ptl.mixins.json:common.MixinMinecraftServer from mod immersive_portals_core,APP:imm_ptl.mixins.json:common.portal_generation.MixinMinecraftServer_P from mod immersive_portals_core,APP:imm_ptl_peripheral.mixins.json:common.dim_stack.MixinMinecraftServer_DimStack_CVB from mod immersive_portals_core,APP:q_misc_util.mixins.json:MixinMinecraftServer_Misc from mod immersive_portals_core]}
+	at java.base/java.lang.Thread.run(Unknown Source) [?:?] {}
+Caused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: Mixin [imm_ptl_peripheral.mixins.json:common.alternate_dimension.IENoiseRouterData from mod immersive_portals_core] from phase [DEFAULT] in config [imm_ptl_peripheral.mixins.json] FAILED during APPLY
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.handleMixinError(MixinProcessor.java:686) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.handleMixinApplyError(MixinProcessor.java:637) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.applyMixins(MixinProcessor.java:368) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	... 17 more
+Caused by: org.spongepowered.asm.mixin.gen.throwables.InvalidAccessorException: No candidates were found matching noNewCaves(Lnet/minecraft/core/HolderGetter;Lnet/minecraft/core/HolderGetter;Lnet/minecraft/world/level/levelgen/DensityFunction;)Lnet/minecraft/world/level/levelgen/NoiseRouter; in net/minecraft/world/level/levelgen/NoiseRouterData for imm_ptl_peripheral.mixins.json:common.alternate_dimension.IENoiseRouterData from mod immersive_portals_core->@Invoker[METHOD_PROXY]::ip_noNewCaves(Lnet/minecraft/core/HolderGetter;Lnet/minecraft/core/HolderGetter;Lnet/minecraft/world/level/levelgen/DensityFunction;)Lnet/minecraft/world/level/levelgen/NoiseRouter; [ACCESSOR Applicator Phase -> imm_ptl_peripheral.mixins.json:common.alternate_dimension.IENoiseRouterData from mod immersive_portals_core -> Apply Accessors ->  -> Locate -> imm_ptl_peripheral.mixins.json:common.alternate_dimension.IENoiseRouterData from mod immersive_portals_core->@Invoker[METHOD_PROXY]::ip_noNewCaves(Lnet/minecraft/core/HolderGetter;Lnet/minecraft/core/HolderGetter;Lnet/minecraft/world/level/levelgen/DensityFunction;)Lnet/minecraft/world/level/levelgen/NoiseRouter;]
+	at org.spongepowered.asm.mixin.gen.InvokerInfo.findTargetMethod(InvokerInfo.java:120) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.gen.InvokerInfo.locate(InvokerInfo.java:103) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinTargetContext.generateAccessors(MixinTargetContext.java:1514) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinApplicatorStandard.applyAccessors(MixinApplicatorStandard.java:761) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinApplicatorStandard.applyMixin(MixinApplicatorStandard.java:320) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinApplicatorStandard.apply(MixinApplicatorStandard.java:246) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.TargetClassContext.apply(TargetClassContext.java:437) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.TargetClassContext.applyMixins(TargetClassContext.java:418) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.applyMixins(MixinProcessor.java:352) ~[sponge-mixin-0.17.0+mixin.0.8.7.jar:0.17.0+mixin.0.8.7] {}
+	... 17 more
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- System Details --
+Details:
+	Minecraft Version: 26.1
+	Minecraft Version ID: 26.1
+	Operating System: Mac OS X (aarch64) version 26.3.1
+	Java Version: 25.0.2, Eclipse Adoptium
+	Java VM Version: OpenJDK 64-Bit Server VM (mixed mode, sharing), Eclipse Adoptium
+	Memory: 183505784 bytes (175 MiB) / 589299712 bytes (562 MiB) up to 4294967296 bytes (4096 MiB)
+	Memory (heap): init: 256MiB, used: 385MiB, committed: 562MiB, max: 4096MiB
+	Memory (non-head): init: 007MiB, used: 180MiB, committed: 186MiB, max: 000MiB
+	CPUs: 8
+	Processor Vendor: Apple Inc.
+	Processor Name: Apple M1 Pro
+	Identifier: Apple Inc. Family 0x1b588bb3 Model 0 Stepping 0
+	Microarchitecture: ARM64 SoC: Firestorm + Icestorm
+	Frequency (GHz): 3.23
+	Number of physical packages: 1
+	Number of physical CPUs: 8
+	Number of logical CPUs: 8
+	Graphics card #0 name: Apple M1 Pro
+	Graphics card #0 vendor: Apple (0x106b)
+	Graphics card #0 VRAM (MiB): 0.00
+	Graphics card #0 deviceId: unknown
+	Graphics card #0 versionInfo: unknown
+	Memory slot #0 capacity (MiB): 0.00
+	Memory slot #0 clockSpeed (GHz): 0.00
+	Memory slot #0 type: unknown
+	Virtual memory max (MiB): 16384.00
+	Virtual memory used (MiB): 12040.55
+	Swap memory total (MiB): 0.00
+	Swap memory used (MiB): 0.00
+	Space in storage for jna.tmpdir (MiB): available: 4355.19, total: 471482.09
+	Space in storage for org.lwjgl.system.SharedLibraryExtractPath (MiB): available: 4355.19, total: 471482.09
+	Space in storage for io.netty.native.workdir (MiB): available: 4355.19, total: 471482.09
+	Space in storage for java.io.tmpdir (MiB): available: 4355.19, total: 471482.09
+	Space in storage for workdir (MiB): available: 4355.19, total: 471482.09
+	JVM Flags: 3 total; -Xss1M -Xmx4096m -Xms256m
+	Debug Flags: 0 total; 
+	Server Running: true
+	Player Count: 0 / 8; []
+	Active Data Packs: vanilla, mod_data, mod/immersive_portals_core,q_misc_util,imm_ptl (incompatible), mod/neoforge
+	Available Data Packs: minecart_improvements, redstone_experiments, trade_rebalance, vanilla, mod/immersive_portals_core,q_misc_util,imm_ptl (incompatible), mod/neoforge, mod_data
+	Enabled Feature Flags: minecraft:vanilla
+	World Generation: Stable
+	World Seed: -7570826363147693201
+	Suppressed Exceptions: ~~NONE~~
+	Type: Integrated Server
+	Is Modded: Definitely; Client brand changed to 'neoforge'; Server brand changed to 'neoforge'
+	Launched Version: neoforge-26.1.0.17-beta
+	Class Processors: 
+		00.00%: neoforge:computing_frames (marker)
+		00.00%: neoforge:runtime_enum_extender
+		04.74%: neoforge:access_transformer
+		01.24%: neoforge:mixin
+		00.00%: neoforge:simple_processors_default (marker)
+		00.01%: neoforge.coremods:field_to_getter.net.minecraft.world.level.biome.biome
+		00.01%: neoforge.coremods:field_to_getter.net.minecraft.world.level.block.flowerpotblock
+		00.01%: neoforge.coremods:field_to_getter.net.minecraft.world.level.levelgen.structure.structure
+		00.27%: neoforge.coremods:method_redirector
+	Mod List: 
+		immersive_portals-7.0.0-all.jar                   |Immersive Portals             |immersive_portals_core        |7.0.0               |Manifest: ba56faee9df82d16ef719ab3ea0e10c696224ae1920d981e1f053dc76ed52d18
+		minecraft-client-patched-26.1.0.17-beta.jar       |Minecraft                     |minecraft                     |26.1                |Manifest: f5dcc68f8a7f084db61aa636265fdfa0f61f874c35dd9847a4efed3b54417d29
+		neoforge-26.1.0.17-beta-universal.jar             |NeoForge                      |neoforge                      |26.1.0.17-beta      |Manifest: 784bb9545c66e4ca9feca66a78c6e661e7bd61d34661f533ac305eb376b12e8e
+	Crash Report UUID: c7e6d84d-75d4-46f1-a6d1-b5ac8ae2c2e5
+	FML: 11.0.5
+	NeoForge: 26.1.0.17-beta

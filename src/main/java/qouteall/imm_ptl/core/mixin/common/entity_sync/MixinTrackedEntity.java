@@ -129,9 +129,20 @@ public abstract class MixinTrackedEntity implements IETrackedEntity {
             entity.level().dimension(),
             entity.chunkPosition().x(), entity.chunkPosition().z()
         );
-        
+
         // no need to clamp it with render distance, as we check chunk watch records now
         int effectiveRange = getEffectiveRange();
+
+        // Debug: log portal entity tracking
+        if (entity instanceof qouteall.imm_ptl.core.portal.Portal) {
+            org.slf4j.LoggerFactory.getLogger("ImmPtlEntitySync").info(
+                "[ImmPtl EntityDebug] trackingStatus portal={} chunkPos=({},{}) watchRecMap={} effectiveRange={} seenBy={} dim={}",
+                entity.getId(), entity.chunkPosition().x(), entity.chunkPosition().z(),
+                watchRecMap != null ? watchRecMap.size() : "null",
+                effectiveRange, seenBy.size(),
+                entity.level().dimension().identifier()
+            );
+        }
         
         seenBy.removeIf(connection -> {
             ServerPlayer player = connection.getPlayer();

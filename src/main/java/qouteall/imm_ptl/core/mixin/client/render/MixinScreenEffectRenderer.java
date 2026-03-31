@@ -3,6 +3,7 @@ package qouteall.imm_ptl.core.mixin.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.ScreenEffectRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,6 +25,7 @@ public class MixinScreenEffectRenderer {
     private static void onRenderInWallOverlay(
         TextureAtlasSprite sprite,
         PoseStack matrices,
+        MultiBufferSource bufferSource,
         CallbackInfo ci
     ) {
         if (PortalRendering.isRendering()) {

@@ -87,7 +87,11 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
 
     @Shadow
     private @Nullable SectionRenderDispatcher sectionRenderDispatcher;
-    
+
+    @Shadow
+    @Final
+    private net.minecraft.client.renderer.SectionOcclusionGraph sectionOcclusionGraph;
+
     @Shadow
     @Final
     @Mutable
@@ -110,6 +114,47 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
         IPCGlobal.renderer.onAfterTranslucentRendering(new Matrix4f());
     }
     
+    // Force graph invalidation when visible sections is too low — this happens when
+    // the initial BFS ran before chunk data arrived, so empty sections weren't known.
+    // Re-running the BFS after chunks arrive allows proper propagation.
+    private static int debugFrameCounter = 0;
+    private int ip_lowVisibleSectionsCounter = 0;
+    @Inject(method = "cullTerrain", at = @At("RETURN"))
+    private void onCullTerrainEnd_Debug(Camera camera, Frustum frustum, boolean spectator, CallbackInfo ci) {
+        debugFrameCounter++;
+
+        // If visible sections is suspiciously low, force graph rebuild
+        // Expected: viewDist=16 -> ~1000+ sections. Having <50 means BFS is stuck.
+        int expectedMinSections = Math.max(50, viewArea.getViewDistance() * 4);
+        if (visibleSections.size() < expectedMinSections) {
+            ip_lowVisibleSectionsCounter++;
+            // After 20 frames of low sections, force invalidation (give time for chunks to arrive)
+            if (ip_lowVisibleSectionsCounter == 20 || ip_lowVisibleSectionsCounter == 60
+                || ip_lowVisibleSectionsCounter == 120 || ip_lowVisibleSectionsCounter % 300 == 0) {
+                sectionOcclusionGraph.invalidate();
+                org.slf4j.LoggerFactory.getLogger("ImmPtlLevelRenderer").info(
+                    "[ImmPtl RenderDebug] Forced graph invalidation: visibleSections={} (expected>{})",
+                    visibleSections.size(), expectedMinSections
+                );
+            }
+        } else {
+            ip_lowVisibleSectionsCounter = 0;
+        }
+
+        if (debugFrameCounter % 60 == 0) {
+            org.slf4j.LoggerFactory.getLogger("ImmPtlLevelRenderer").info(
+                "[ImmPtl RenderDebug] visibleSections={} viewArea={} viewDist={} cameraSectionPos={}",
+                visibleSections.size(),
+                viewArea.getClass().getSimpleName(),
+                viewArea.getViewDistance(),
+                viewArea.getCameraSectionPos()
+            );
+            if (viewArea instanceof ImmPtlViewArea) {
+                ImmPtlViewArea.logDebugStats();
+            }
+        }
+    }
+
     @Inject(
         method = "cullTerrain",
         at = @At("HEAD"),
@@ -157,8 +202,15 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     ) {
         if (!WorldRenderInfo.isRendering()) {
             if (ip_allowOverrideTerrainSetup()) {
-                if (MyGameRenderer.vanillaTerrainSetupOverride > 0) {
-                    MyGameRenderer.vanillaTerrainSetupOverride--;
+                // MC 26.1: Always use custom terrain setup when using ImmPtlViewArea.
+                // The vanilla SectionOcclusionGraph BFS can't propagate through UNCOMPILED sections
+                // (facesCanSeeEachother returns false), but ImmPtlViewArea creates sections on-demand
+                // in columns that may not be compiled yet. Our custom VisibleSectionDiscovery
+                // doesn't have this limitation.
+                if (viewArea instanceof ImmPtlViewArea || MyGameRenderer.vanillaTerrainSetupOverride > 0) {
+                    if (MyGameRenderer.vanillaTerrainSetupOverride > 0) {
+                        MyGameRenderer.vanillaTerrainSetupOverride--;
+                    }
                     
                     net.minecraft.util.profiling.Profiler.get().push("ip_terrain_setup");
                     VisibleSectionDiscovery.discoverVisibleSections(
@@ -258,6 +310,38 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
             return true;
         }
         return value;
+    }
+
+    // Debug logging for section becoming non-empty
+    private static int debugNonEmptyCount = 0;
+    private static int debugNonEmptyFoundSection = 0;
+    private static int debugNonEmptyNullSection = 0;
+    @Inject(method = "onSectionBecomingNonEmpty", at = @At("HEAD"))
+    private void onSectionBecomingNonEmpty_Debug(long sectionNode, CallbackInfo ci) {
+        debugNonEmptyCount++;
+        boolean foundSection = false;
+        if (viewArea instanceof ImmPtlViewArea immPtlVA) {
+            int sx = net.minecraft.core.SectionPos.x(sectionNode);
+            int sy = net.minecraft.core.SectionPos.y(sectionNode);
+            int sz = net.minecraft.core.SectionPos.z(sectionNode);
+            foundSection = immPtlVA.rawGet(sx, sy, sz) != null;
+        }
+        if (foundSection) {
+            debugNonEmptyFoundSection++;
+        } else {
+            debugNonEmptyNullSection++;
+        }
+        if (debugNonEmptyCount <= 10 || debugNonEmptyCount % 50 == 0) {
+            org.slf4j.LoggerFactory.getLogger("ImmPtlLevelRenderer").info(
+                "[ImmPtl RenderDebug] onSectionBecomingNonEmpty sectionNode={} pos=[{},{},{}] foundSection={} totalCalls={} found={} null={}",
+                sectionNode,
+                net.minecraft.core.SectionPos.x(sectionNode),
+                net.minecraft.core.SectionPos.y(sectionNode),
+                net.minecraft.core.SectionPos.z(sectionNode),
+                foundSection,
+                debugNonEmptyCount, debugNonEmptyFoundSection, debugNonEmptyNullSection
+            );
+        }
     }
 
     /**

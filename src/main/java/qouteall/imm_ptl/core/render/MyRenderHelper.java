@@ -64,21 +64,20 @@ public class MyRenderHelper {
         Matrix4f modelViewMatrix,
         Matrix4f projectionMatrix
     ) {
-        GlStateManager._colorMask(15); // R|G|B|A = 1|2|4|8 = 15
-        GlStateManager._enableDepthTest();
-        GlStateManager._depthMask(true);
-        GlStateManager._viewport(0, 0, textureProvider.width, textureProvider.height);
+        // MC 26.1: Blit the secondary framebuffer's content onto the main render target.
+        // We use blitAndBlendToTexture which draws a textured fullscreen quad
+        // onto the main render target's color texture.
+        RenderTarget mainTarget = net.minecraft.client.Minecraft.getInstance().getMainRenderTarget();
 
-        // Set up matrices for the portal mesh rendering
-        RenderSystem.getModelViewMatrix().set(modelViewMatrix);
+        if (textureProvider.getColorTextureView() == null || mainTarget.getColorTextureView() == null) {
+            return;
+        }
 
-
-        ViewAreaRenderer.buildPortalViewAreaTrianglesBuffer(
-            Vec3.ZERO,
-            portal,
-            CHelper.getCurrentCameraPos(),
-            RenderStates.getPartialTick()
-        );
+        // Disable stencil during the blit — the RenderPass created by blitAndBlendToTexture
+        // may not respect GL stencil state. Instead we rely on the blit drawing the full screen
+        // and the portal content only being rendered in the portal area of the secondary buffer
+        // (since the secondary buffer was rendered with the portal world camera).
+        textureProvider.blitAndBlendToTexture(mainTarget.getColorTextureView());
     }
 
     public static void renderScreenTriangle() {

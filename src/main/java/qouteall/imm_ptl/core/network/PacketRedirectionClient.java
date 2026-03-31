@@ -18,7 +18,8 @@ import qouteall.q_misc_util.my_util.LimitedLogger;
 //@OnlyIn(Dist.CLIENT)
 public class PacketRedirectionClient {
     
-    public static final Minecraft client = Minecraft.getInstance();
+    // Non-final: Minecraft.getInstance() may be null during early class loading in MC 26.1
+    public static Minecraft client = Minecraft.getInstance();
     private static final LimitedLogger limitedLogger = new LimitedLogger(100);
     
     /**

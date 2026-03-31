@@ -5,6 +5,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import de.nick1st.imm_ptl.events.ClientCleanupEvent;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import qouteall.imm_ptl.core.ducks.IECamera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogRenderer;
@@ -136,7 +138,9 @@ public class MyGameRenderer {
         DimensionRenderHelper helper =
             ClientWorldLoader.getDimensionRenderHelper(newDimension);
         Camera newCamera = new Camera();
-        
+        // MC 26.1: Camera.level must be set for getCameraEntityPartialTicks()
+        newCamera.setLevel(newWorld);
+
         // store old state
         ClientLevel oldWorld = client().level;
         LevelRenderer oldWorldRenderer = client().levelRenderer;
@@ -222,12 +226,127 @@ public class MyGameRenderer {
         // In MC 26.1, Lightmap no longer has updateLightTexture().
         // It uses render(LightmapRenderState) called from the render loop.
         
-        //invoke rendering
+        // MC 26.1: Set up the portal camera render state.
+        // Strategy: save the outer camera's good projection, let newCamera compute
+        // position/rotation, then extract into cameraState and restore projection.
+        {
+            var cameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
+
+            // Save the outer world's valid projection matrix
+            org.joml.Matrix4f savedProjection = new org.joml.Matrix4f(cameraState.projectionMatrix);
+            float savedDepthFar = cameraState.depthFar;
+
+            // Set up new camera with entity, level, and let it compute rotation/position
+            newCamera.setEntity(client().player);
+            newCamera.setLevel(newWorld);
+            newCamera.update(client().getDeltaTracker());
+
+            // Override position to portal destination
+            IECamera ieCamera = (IECamera) newCamera;
+            ieCamera.portal_setPos(thisTickCameraPos);
+
+            // Extract the new camera's render state (position, rotation, etc.) into cameraState
+            float cameraEntityPartialTicks = newCamera.getCameraEntityPartialTicks(client().getDeltaTracker());
+            newCamera.extractRenderState(cameraState, cameraEntityPartialTicks);
+
+            // Override position again (extractRenderState set it from the camera)
+            cameraState.pos = thisTickCameraPos;
+
+            // Restore the saved valid projection (newCamera's projection was broken/Inf)
+            cameraState.projectionMatrix.set(savedProjection);
+            cameraState.depthFar = savedDepthFar;
+
+            // Compute fog for the new world/position
+            cameraState.fogType = newCamera.getFluidInCamera();
+            cameraState.fogData = ((IEGameRenderer) client().gameRenderer).ip_getFogRenderer().setupFog(
+                newCamera,
+                client().options.getEffectiveRenderDistance(),
+                client().getDeltaTracker(),
+                0.0f,
+                newWorld
+            );
+
+            // Rebuild cull frustum at portal destination
+            org.joml.Matrix4f viewRotMatrix = new org.joml.Matrix4f(cameraState.viewRotationMatrix);
+            newCamera.prepareCullFrustum(viewRotMatrix, new org.joml.Matrix4f(savedProjection), thisTickCameraPos);
+        }
+
+        // Cull terrain for the portal world (populates visibleSections via sectionOcclusionGraph)
+        worldRenderer.update(newCamera);
+
+        // Extract visible sections, entities, sky, etc. for the portal world's LevelRenderer.
+        DeltaTracker dt = client().getDeltaTracker();
+        float deltaPartialTick = dt.getGameTimeDeltaPartialTick(false);
+        worldRenderer.extractLevel(dt, newCamera, deltaPartialTick);
+
+        {
+            var visibleSections = ((IEWorldRenderer) worldRenderer).portal_getChunkInfoList();
+            int visSz = visibleSections != null ? visibleSections.size() : -1;
+            int loadedChunks = newWorld.getChunkSource().getLoadedChunksCount();
+            // Check if chunkSectionsToRender has actual draw data
+            var cstr = client().gameRenderer.getGameRenderState().levelRenderState.chunkSectionsToRender;
+            int maxIndices = cstr != null ? cstr.maxIndicesRequired() : -1;
+            int drawGroupCount = 0;
+            if (cstr != null) {
+                for (var entry : cstr.drawGroupsPerLayer().values()) {
+                    for (var draws : entry.values()) { drawGroupCount += draws.size(); }
+                }
+            }
+            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
+                "[ImmPtl StencilDebug] extractLevel: cameraPos={} visSections={} loadedChunks={} maxIndices={} drawGroups={} dim={}",
+                newCamera.position(), visSz, loadedChunks, maxIndices, drawGroupCount, newWorld.dimension()
+            );
+        }
+
+        //invoke rendering — call LevelRenderer.renderLevel() directly
         invokeWrapper.accept(() -> {
             net.minecraft.util.profiling.Profiler.get().push("render_portal_content");
-            client().gameRenderer.renderLevel(
-                client().getDeltaTracker()
+            IEGameRenderer ieGR = (IEGameRenderer) client().gameRenderer;
+            var cameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
+            org.joml.Matrix4f modelViewMat = new org.joml.Matrix4f(cameraState.viewRotationMatrix);
+
+            com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(
+                ieGR.ip_getLevelProjectionMatrixBuffer().getBuffer(
+                    new org.joml.Matrix4f(cameraState.projectionMatrix)
+                ),
+                com.mojang.blaze3d.ProjectionType.PERSPECTIVE
             );
+
+            ieGR.ip_getFogRenderer().updateBuffer(cameraState.fogData);
+            var terrainFog = ieGR.ip_getFogRenderer().getBuffer(
+                net.minecraft.client.renderer.fog.FogRenderer.FogMode.WORLD
+            );
+
+            var chunkSections = client().gameRenderer.getGameRenderState().levelRenderState.chunkSectionsToRender;
+
+            // Force disable ALL GL state that might interfere
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_STENCIL_TEST);
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+            org.lwjgl.opengl.GL11.glColorMask(true, true, true, true);
+            org.lwjgl.opengl.GL11.glDepthMask(true);
+
+            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
+                "[ImmPtl StencilDebug] PRE-RENDER fogColor={} camPos={} newCamPos={} chunkSections={}",
+                cameraState.fogData.color,
+                cameraState.pos,
+                newCamera.position(),
+                chunkSections != null ? "non-null" : "NULL"
+            );
+
+            worldRenderer.renderLevel(
+                ieGR.ip_getResourcePool(),
+                client().getDeltaTracker(),
+                false,
+                cameraState,
+                modelViewMat,
+                terrainFog,
+                cameraState.fogData.color,
+                true,
+                chunkSections
+            );
+
+            // DEBUG: removed green clear
+
             net.minecraft.util.profiling.Profiler.get().pop();
         });
         
@@ -260,6 +379,10 @@ public class MyGameRenderer {
         if (newRenderBuffers != null) {
             returnRenderBuffersObject(newRenderBuffers);
         }
+
+        // MC 26.1: Restore the outer world's camera render state.
+        // We modified cameraRenderState.pos and fogData for the portal world.
+        ((IEGameRenderer) client().gameRenderer).ip_extractCamera(client().getDeltaTracker());
         
         ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
         

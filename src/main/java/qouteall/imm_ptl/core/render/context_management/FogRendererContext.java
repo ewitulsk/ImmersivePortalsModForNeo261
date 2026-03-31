@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector4f;
 import qouteall.imm_ptl.core.ClientWorldLoader;
 import qouteall.imm_ptl.core.ducks.IECamera;
 
@@ -22,10 +23,10 @@ public class FogRendererContext {
     public float red;
     public float green;
     public float blue;
-    public int targetBiomeFog = -1;
-    public int previousBiomeFog = -1;
-    public long biomeChangedTime = -1L;
-    
+
+    // Tracks the last fog color uploaded to the GPU (written by MixinFogRenderer).
+    public static final Vector4f currentFogColor = new Vector4f(0.0F, 0.0F, 0.0F, 1.0F);
+
     public static Consumer<FogRendererContext> copyContextFromObject;
     public static Consumer<FogRendererContext> copyContextToObject;
     public static Supplier<Vec3> getCurrentFogColor;
@@ -84,6 +85,8 @@ public class FogRendererContext {
         client.level = destWorld;
         
         Camera newCamera = new Camera();
+        // MC 26.1: Camera.level must be set for getCameraEntityPartialTicks()
+        newCamera.setLevel(destWorld);
         ((IECamera) newCamera).portal_setPos(pos);
         ((IECamera) newCamera).portal_setFocusedEntity(client.getCameraEntity());
 
