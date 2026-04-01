@@ -90,9 +90,11 @@ public abstract class PortalRenderer {
     
     protected List<Portal> getPortalsToRender(Matrix4f modelView) {
         Supplier<Frustum> frustumSupplier = Helper.cached(() -> {
+            var cameraState = client().gameRenderer.getGameRenderState()
+                .levelRenderState.cameraRenderState;
             Frustum frustum = new Frustum(
                 modelView,
-                new Matrix4f(modelView) // In MC 26.1, projection is managed by GPU buffers
+                new Matrix4f(cameraState.projectionMatrix)
             );
 
             Vec3 cameraPos = client().gameRenderer.getMainCamera().position();
@@ -112,9 +114,19 @@ public abstract class PortalRenderer {
             }
         }
         
+        Vec3 debugCamPos = TransformationManager.getIsometricAdjustedCameraPos();
         world.entitiesForRendering().forEach(e -> {
             if (e instanceof Portal portal) {
-                if (!shouldSkipRenderingPortal(portal, frustumSupplier)) {
+                boolean skip = shouldSkipRenderingPortal(portal, frustumSupplier);
+                double dist = portal.getDistanceToNearestPointInPortal(debugCamPos);
+                boolean roughVis = portal.isRoughlyVisibleTo(debugCamPos);
+                boolean valid = portal.isPortalValid();
+                boolean visible = portal.isVisible();
+                org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
+                    "[CullDebug] portal={} skip={} dist={} roughVis={} valid={} visible={} cam={}",
+                    portal, skip, String.format("%.2f", dist), roughVis, valid, visible, debugCamPos
+                );
+                if (!skip) {
                     renderables.add(portal);
                 }
             }
@@ -127,53 +139,62 @@ public abstract class PortalRenderer {
         return renderables;
     }
     
+    private static int skipDebugCounter = 0;
+
     private static boolean shouldSkipRenderingPortal(Portal portal, Supplier<Frustum> frustumSupplier) {
+        boolean shouldLog = (skipDebugCounter++ % 60 == 0);
+
         if (!portal.isPortalValid()) {
+            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: isPortalValid=false", portal);
             return true;
         }
-        
+
         // if max portal layer is 0, the invisible portals will be force rendered
         if (!portal.isVisible() && IPGlobal.maxPortalLayer != 0) {
+            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: isVisible=false", portal);
             return true;
         }
-        
+
         if (RenderStates.getRenderedPortalNum() >= IPGlobal.portalRenderLimit) {
+            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: portalRenderLimit", portal);
             return true;
         }
-        
+
         Vec3 cameraPos = TransformationManager.getIsometricAdjustedCameraPos();
-        
+
         if (!portal.isRoughlyVisibleTo(cameraPos)) {
+            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: isRoughlyVisibleTo=false cameraPos={}", portal, cameraPos);
             return true;
         }
-        
+
         if (PortalRendering.isRendering()) {
             Portal outerPortal = PortalRendering.getRenderingPortal();
-            
+
             if (outerPortal.cannotRenderInMe(portal)) {
+                if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: cannotRenderInMe", portal);
                 return true;
             }
         }
-        
+
         double distance = portal.getDistanceToNearestPointInPortal(cameraPos);
         if (distance > getRenderRange()) {
+            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: distance={} > renderRange={}", portal, distance, getRenderRange());
             return true;
-        }
-        
-        if (IPCGlobal.earlyFrustumCullingPortal) {
-            // frustum culling does not work when portal is very close
-            if (distance > 0.1) {
-                Frustum frustum = frustumSupplier.get();
-                if (!frustum.isVisible(portal.getThinBoundingBox())) {
-                    return true;
-                }
-            }
         }
 
+        // MC 26.1: Frustum culling disabled — the frustum constructed from
+        // viewRotationMatrix + projectionMatrix does not match the actual camera
+        // view in MC 26.1's frame-graph architecture. Portals are still filtered
+        // by isRoughlyVisibleTo() and distance checks above.
+        // TODO: Re-enable once frustum construction is fixed for MC 26.1
+
         if (PortalRendering.isInvalidRecursionRendering(portal)) {
+            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: invalidRecursion", portal);
             return true;
         }
-        
+
+        if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] PASS {}: distance={}", portal, distance);
+
         boolean predicateTest = NeoForge.EVENT_BUS.post(new PortalRenderingPredicateEvent(portal)).canRender();
         return !predicateTest;
     }

@@ -184,6 +184,10 @@ public class RendererUsingStencil extends PortalRenderer {
             net.minecraft.util.profiling.Profiler.get().pop();
         }
 
+        // MC 26.1: The frame graph clears the stencil buffer during renderLevel(),
+        // so stencil-based clipping cannot work with the current approach.
+        // Disable stencil for now so the portal world at least renders.
+        // TODO: Implement portal clipping via secondary framebuffer or scissor test
         GL11.glDisable(GL11.GL_STENCIL_TEST);
 
         // Log player position, portal origin/dest, and computed camera pos

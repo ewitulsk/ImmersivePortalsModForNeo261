@@ -165,7 +165,10 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         )
     )
     private void onBeforeHandRendering(DeltaTracker deltaTracker, CallbackInfo ci) {
-        IPCGlobal.renderer.onBeforeHandRendering(new Matrix4f());
+        var cameraState = minecraft.gameRenderer.getGameRenderState()
+            .levelRenderState.cameraRenderState;
+        Matrix4f modelView = new Matrix4f(cameraState.viewRotationMatrix);
+        IPCGlobal.renderer.onBeforeHandRendering(modelView);
     }
     
     //resize all world renderers when resizing window
