@@ -245,6 +245,10 @@ public class MyGameRenderer {
             IECamera ieCamera = (IECamera) newCamera;
             ieCamera.portal_setPos(thisTickCameraPos);
 
+            // Tick the camera to update the attribute probe (fog color, sky color, etc.)
+            // for the destination world/position. Without this, fog is black.
+            newCamera.tick();
+
             // Extract the new camera's render state (position, rotation, etc.) into cameraState
             float cameraEntityPartialTicks = newCamera.getCameraEntityPartialTicks(client().getDeltaTracker());
             newCamera.extractRenderState(cameraState, cameraEntityPartialTicks);
@@ -256,7 +260,15 @@ public class MyGameRenderer {
             cameraState.projectionMatrix.set(savedProjection);
             cameraState.depthFar = savedDepthFar;
 
+            // Apply portal camera transformation to the view rotation matrix.
+            // This rotates the view to account for portal orientation differences.
+            // Use TransformationManager which reads the WorldRenderInfo stack.
+            cameraState.viewRotationMatrix = TransformationManager.processTransformation(
+                newCamera, cameraState.viewRotationMatrix
+            );
+
             // Compute fog for the new world/position
+            // Compute fog for the destination world
             cameraState.fogType = newCamera.getFluidInCamera();
             cameraState.fogData = ((IEGameRenderer) client().gameRenderer).ip_getFogRenderer().setupFog(
                 newCamera,
@@ -266,7 +278,7 @@ public class MyGameRenderer {
                 newWorld
             );
 
-            // Rebuild cull frustum at portal destination
+            // Rebuild cull frustum at portal destination with the transformed view rotation
             org.joml.Matrix4f viewRotMatrix = new org.joml.Matrix4f(cameraState.viewRotationMatrix);
             newCamera.prepareCullFrustum(viewRotMatrix, new org.joml.Matrix4f(savedProjection), thisTickCameraPos);
         }
@@ -278,6 +290,12 @@ public class MyGameRenderer {
         DeltaTracker dt = client().getDeltaTracker();
         float deltaPartialTick = dt.getGameTimeDeltaPartialTick(false);
         worldRenderer.extractLevel(dt, newCamera, deltaPartialTick);
+
+        // Re-prepare chunk renders with the portal-transformed view rotation matrix.
+        // extractLevel used the raw camera rotation, but we need the portal-transformed one.
+        var cameraState2 = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
+        client().gameRenderer.getGameRenderState().levelRenderState.chunkSectionsToRender =
+            worldRenderer.prepareChunkRenders(cameraState2.viewRotationMatrix);
 
         {
             var visibleSections = ((IEWorldRenderer) worldRenderer).portal_getChunkInfoList();
@@ -297,6 +315,20 @@ public class MyGameRenderer {
                 newCamera.position(), visSz, loadedChunks, maxIndices, drawGroupCount, newWorld.dimension()
             );
         }
+
+        // MC 26.1: Update Globals UBO with the portal camera position.
+        // The terrain shader uses CameraBlockPos/CameraOffset from this UBO to offset chunks.
+        // Without this, chunks are positioned relative to the outer world's camera.
+        client().gameRenderer.getGlobalSettingsUniform().update(
+            client().getWindow().getWidth(),
+            client().getWindow().getHeight(),
+            client().options.glintStrength().get(),
+            newWorld.getGameTime(),
+            client().getDeltaTracker(),
+            0, // menuBlurRadius
+            thisTickCameraPos,
+            false // useRgss
+        );
 
         //invoke rendering — call LevelRenderer.renderLevel() directly
         invokeWrapper.accept(() -> {
@@ -381,8 +413,18 @@ public class MyGameRenderer {
         }
 
         // MC 26.1: Restore the outer world's camera render state.
-        // We modified cameraRenderState.pos and fogData for the portal world.
         ((IEGameRenderer) client().gameRenderer).ip_extractCamera(client().getDeltaTracker());
+        // Restore Globals UBO with outer world camera position
+        client().gameRenderer.getGlobalSettingsUniform().update(
+            client().getWindow().getWidth(),
+            client().getWindow().getHeight(),
+            client().options.glintStrength().get(),
+            oldWorld.getGameTime(),
+            client().getDeltaTracker(),
+            0,
+            oldCamera.position(),
+            false
+        );
         
         ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
         

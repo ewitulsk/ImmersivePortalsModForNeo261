@@ -184,12 +184,20 @@ public class RendererUsingStencil extends PortalRenderer {
             net.minecraft.util.profiling.Profiler.get().pop();
         }
 
-        // MC 26.1: Disable stencil test for now — the stencil buffer on the main
-        // render target hasn't been written to (stencil draws went to FBO 0),
-        // so GL_EQUAL would reject all pixels.
         GL11.glDisable(GL11.GL_STENCIL_TEST);
 
-        // MC 26.1 DEBUG: Render portal world directly to main target.
+        // Log player position, portal origin/dest, and computed camera pos
+        {
+            Vec3 playerPos = client().gameRenderer.getMainCamera().position();
+            Vec3 portalOrigin = portal.getOriginPos();
+            Vec3 portalDest = portal.getDestPos();
+            Vec3 computedCamPos = PortalRendering.getRenderingCameraPos();
+            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
+                "[ImmPtl StencilDebug] CAMERA: playerPos={} portalOrigin={} portalDest={} computedCamPos={} scale={}",
+                playerPos, portalOrigin, portalDest, computedCamPos, portal.getScale()
+            );
+        }
+
         renderPortalContent(portal);
         // Log what the fog color was — if it's (0,0,0) the entire nether view is just fog
         {
