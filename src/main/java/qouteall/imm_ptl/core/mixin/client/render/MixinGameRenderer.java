@@ -126,6 +126,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
         var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
         if (newLRS != gameLRS) {
+            // Sync FROM renderer state → game state (chunks, entities, etc.)
             gameLRS.chunkSectionsToRender = newLRS.chunkSectionsToRender;
             gameLRS.entityRenderStates.clear();
             gameLRS.entityRenderStates.addAll(newLRS.entityRenderStates);
@@ -138,6 +139,14 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
             gameLRS.gameTime = newLRS.gameTime;
             gameLRS.cloudColor = newLRS.cloudColor;
             gameLRS.cloudHeight = newLRS.cloudHeight;
+
+            // Sync FROM game state → renderer state (camera).
+            // LevelRenderer.submitEntities() reads cameraRenderState.pos from
+            // this.levelRenderState (the renderer's own copy, not the game's).
+            // extractCamera() only writes to the game's cameraRenderState, so the
+            // renderer's copy is stale. Share the same object so both sides see
+            // the same camera position.
+            newLRS.cameraRenderState = gameLRS.cameraRenderState;
         }
     }
 
@@ -406,6 +415,9 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         gameLRS.gameTime = newLRS.gameTime;
         gameLRS.cloudColor = newLRS.cloudColor;
         gameLRS.cloudHeight = newLRS.cloudHeight;
+        // Share the camera render state so the renderer's submitEntities() uses
+        // the correct camera position (same fix as onAfterExtractLevel).
+        newLRS.cameraRenderState = gameLRS.cameraRenderState;
 
         minecraft.getEntityRenderDispatcher().prepare(mainCamera, minecraft.crosshairPickEntity);
         minecraft.getBlockEntityRenderDispatcher().prepare(mainCamera.position());
