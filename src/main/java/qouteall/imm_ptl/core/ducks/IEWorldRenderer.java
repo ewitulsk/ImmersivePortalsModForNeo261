@@ -3,6 +3,8 @@ package qouteall.imm_ptl.core.ducks;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.state.OptionsRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.ViewArea;
@@ -43,4 +45,8 @@ public interface IEWorldRenderer {
     void portal_setChunkInfoList(ObjectArrayList<SectionRenderDispatcher.RenderSection> arg);
     
     ObjectArrayList<SectionRenderDispatcher.RenderSection> portal_getChunkInfoList();
+
+    LevelRenderState ip_getLevelRenderState();
+
+    OptionsRenderState ip_getOptionsRenderState();
 }

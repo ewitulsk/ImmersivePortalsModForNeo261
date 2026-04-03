@@ -526,6 +526,12 @@ public class ClientTeleportationManager {
             tickTimeForTeleportation,
             player.tickCount
         ));
+
+        // In MC 26.1 the main camera and first-person hand renderer are updated
+        // during later stages of the normal frame. After an instant cross-portal
+        // teleport, refresh them immediately so the hand and camera state don't
+        // keep old-dimension values for the rest of the frame.
+        gameRenderer.ip_onClientPlayerTeleported(client.getDeltaTracker());
         
         FogRendererContext.onPlayerTeleport(fromDimension, toDimension);
         

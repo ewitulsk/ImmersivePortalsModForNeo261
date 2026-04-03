@@ -9,6 +9,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -401,14 +404,36 @@ public class ClientWorldLoader {
         net.minecraft.util.profiling.Profiler.get().push("create_world");
         
         int chunkLoadDistance = 3; // my own chunk manager doesn't need it
+
+        GameRenderState secondaryRenderState = new GameRenderState();
+        copyOptionsRenderState(
+            getClient().gameRenderer.getGameRenderState().optionsRenderState,
+            secondaryRenderState.optionsRenderState
+        );
+        copyWindowRenderState(
+            getClient().gameRenderer.getGameRenderState().windowRenderState,
+            secondaryRenderState.windowRenderState
+        );
+
+        SubmitNodeStorage secondarySubmitNodeStorage = new SubmitNodeStorage();
+        FeatureRenderDispatcher secondaryFeatureRenderDispatcher = new FeatureRenderDispatcher(
+            secondarySubmitNodeStorage,
+            getClient().getModelManager(),
+            getClient().renderBuffers().bufferSource(),
+            getClient().getAtlasManager(),
+            getClient().renderBuffers().outlineBufferSource(),
+            getClient().renderBuffers().crumblingBufferSource(),
+            getClient().font,
+            secondaryRenderState
+        );
         
         LevelRenderer worldRenderer = new LevelRenderer(
             getClient(),
             getClient().getEntityRenderDispatcher(),
             getClient().getBlockEntityRenderDispatcher(),
             getClient().renderBuffers(),
-            getClient().gameRenderer.getGameRenderState(),
-            getClient().gameRenderer.getFeatureRenderDispatcher()
+            secondaryRenderState,
+            secondaryFeatureRenderDispatcher
         );
         
         ClientLevel newWorld;
@@ -487,6 +512,43 @@ public class ClientWorldLoader {
         NeoForge.EVENT_BUS.post(new DimensionEvents.CLIENT_WORLD_LOAD_EVENT(newWorld));
         
         return newWorld;
+    }
+
+    private static void copyOptionsRenderState(
+        net.minecraft.client.renderer.state.OptionsRenderState from,
+        net.minecraft.client.renderer.state.OptionsRenderState to
+    ) {
+        to.cloudRange = from.cloudRange;
+        to.cutoutLeaves = from.cutoutLeaves;
+        to.improvedTransparency = from.improvedTransparency;
+        to.ambientOcclusion = from.ambientOcclusion;
+        to.menuBackgroundBlurriness = from.menuBackgroundBlurriness;
+        to.panoramaSpeed = from.panoramaSpeed;
+        to.maxAnisotropyValue = from.maxAnisotropyValue;
+        to.textureFiltering = from.textureFiltering;
+        to.bobView = from.bobView;
+        to.hideGui = from.hideGui;
+        to.screenEffectScale = from.screenEffectScale;
+        to.glintSpeed = from.glintSpeed;
+        to.glintStrength = from.glintStrength;
+        to.damageTiltStrength = from.damageTiltStrength;
+        to.backgroundForChatOnly = from.backgroundForChatOnly;
+        to.textBackgroundOpacity = from.textBackgroundOpacity;
+        to.cloudStatus = from.cloudStatus;
+        to.cameraType = from.cameraType;
+        to.renderDistance = from.renderDistance;
+    }
+
+    private static void copyWindowRenderState(
+        net.minecraft.client.renderer.state.WindowRenderState from,
+        net.minecraft.client.renderer.state.WindowRenderState to
+    ) {
+        to.width = from.width;
+        to.height = from.height;
+        to.guiScale = from.guiScale;
+        to.appropriateLineWidth = from.appropriateLineWidth;
+        to.isMinimized = from.isMinimized;
+        to.isResized = from.isResized;
     }
     
     public static Set<ResourceKey<Level>> getServerDimensions() {

@@ -5,6 +5,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.Lightmap;
 import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Matrix4f;
@@ -47,6 +48,10 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     @Final
     @Mutable
     private Camera mainCamera;
+
+    @Shadow
+    @Final
+    public ItemInHandRenderer itemInHandRenderer;
 
     @Shadow
     @Final
@@ -155,19 +160,34 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         IPCGlobal.renderer.onHandRenderingEnded();
     }
     
-    // In MC 26.1, LevelRenderer.renderLevel signature changed completely (frame graph pattern)
-    // Insert onBeforeHandRendering before renderItemInHand
+    // In MC 26.1, portal compositing must happen before the hand phase switches to the
+    // HUD projection and clears world depth. Rendering portals at the old "before hand"
+    // call site causes world-space portal geometry to be drawn with hand-space projection.
     @Inject(
         method = "renderLevel",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/GameRenderer;renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;FLorg/joml/Matrix4fc;)V"
+            target = "Lnet/minecraft/client/renderer/Projection;setupPerspective(FFFFF)V"
         )
     )
     private void onBeforeHandRendering(DeltaTracker deltaTracker, CallbackInfo ci) {
         var cameraState = minecraft.gameRenderer.getGameRenderState()
             .levelRenderState.cameraRenderState;
         Matrix4f modelView = new Matrix4f(cameraState.viewRotationMatrix);
+
+        ip_handDebugCounter++;
+        if (ip_handDebugCounter % 60 == 1) {
+            Camera dispatcherCamera = minecraft.getEntityRenderDispatcher().camera;
+            org.slf4j.LoggerFactory.getLogger("ImmPtl HandDebug").info(
+                "[ImmPtl HandDebug] beforeHand dim={} mainCamPos={} cameraStatePos={} dispatcherCamPos={} dispatcherCamEntity={}",
+                minecraft.level != null ? minecraft.level.dimension().identifier() : null,
+                minecraft.gameRenderer.getMainCamera().position(),
+                cameraState.pos,
+                dispatcherCamera != null ? dispatcherCamera.position() : null,
+                dispatcherCamera != null && dispatcherCamera.entity() != null ? dispatcherCamera.entity().getName().getString() : null
+            );
+        }
+
         IPCGlobal.renderer.onBeforeHandRendering(modelView);
     }
     
@@ -186,6 +206,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     }
     
     private static boolean portal_isRenderingHand = false;
+    private static int ip_handDebugCounter = 0;
     
     @Inject(method = "renderItemInHand", at = @At("HEAD"))
     private void onRenderHandBegins(CallbackInfo ci) {
@@ -302,11 +323,59 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     @Shadow
     private void extractCamera(DeltaTracker deltaTracker, float worldPartialTicks, float cameraEntityPartialTicks) {}
 
+    @Shadow @Final private net.minecraft.client.renderer.LightmapRenderStateExtractor lightmapRenderStateExtractor;
+
     @Override
     public void ip_extractCamera(DeltaTracker deltaTracker) {
         float worldPartialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
         float cameraEntityPartialTicks = mainCamera.getCameraEntityPartialTicks(deltaTracker);
         extractCamera(deltaTracker, worldPartialTicks, cameraEntityPartialTicks);
+    }
+
+    @Override
+    public void ip_extractLightmap(float partialTick) {
+        lightmapRenderStateExtractor.extract(
+            ((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState,
+            partialTick
+        );
+    }
+
+    @Override
+    public void ip_forceExtractLightmap(float partialTick) {
+        lightmapRenderStateExtractor.tick();
+        lightmapRenderStateExtractor.extract(
+            ((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState,
+            partialTick
+        );
+    }
+
+    @Override
+    public void ip_onClientPlayerTeleported(DeltaTracker deltaTracker) {
+        if (minecraft.level == null || minecraft.player == null) {
+            return;
+        }
+
+        mainCamera.setLevel(minecraft.level);
+        mainCamera.setEntity(minecraft.player);
+        mainCamera.update(deltaTracker);
+        mainCamera.tick();
+        ip_extractCamera(deltaTracker);
+
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
+        ip_forceExtractLightmap(partialTick);
+        lightmap.render(((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState);
+
+        minecraft.getEntityRenderDispatcher().prepare(mainCamera, minecraft.crosshairPickEntity);
+        minecraft.getBlockEntityRenderDispatcher().prepare(mainCamera.position());
+
+        org.slf4j.LoggerFactory.getLogger("ImmPtl TeleportDebug").info(
+            "[ImmPtl TeleportDebug] post-teleport dim={} mainCamPos={} cameraStatePos={}",
+            minecraft.level.dimension().identifier(),
+            mainCamera.position(),
+            ((GameRenderer) (Object) this).getGameRenderState().levelRenderState.cameraRenderState.pos
+        );
+
+        itemInHandRenderer.tick();
     }
 
     @Shadow @Final private net.minecraft.client.renderer.fog.FogRenderer fogRenderer;

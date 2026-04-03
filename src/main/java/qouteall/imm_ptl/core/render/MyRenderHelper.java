@@ -1,6 +1,7 @@
 package qouteall.imm_ptl.core.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -14,6 +15,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.Validate;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
 import qouteall.imm_ptl.core.CHelper;
 import qouteall.imm_ptl.core.ClientWorldLoader;
@@ -22,6 +25,7 @@ import qouteall.imm_ptl.core.portal.Portal;
 import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
+import qouteall.q_misc_util.my_util.TriangleConsumer;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -30,6 +34,8 @@ import java.awt.image.Raster;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.stream.IntStream;
 
 import static org.lwjgl.opengl.GL11.GL_BACK;
@@ -54,9 +60,8 @@ public class MyRenderHelper {
 
     /**
      * Draws the portal area with the framebuffer content sampled from screen coordinates.
-     * In MC 26.1, this replaces the old DrawFbInAreaShader approach.
-     * We bind the framebuffer texture and render the portal mesh geometry,
-     * sampling from the bound texture using screen-space coordinates via GL.
+     * The portal mesh only provides the visible mask; the fragment shader samples the
+     * remote framebuffer by gl_FragCoord so the portal keeps correct window-like parallax.
      */
     public static void drawPortalAreaWithFramebuffer(
         Portal portal,
@@ -64,20 +69,74 @@ public class MyRenderHelper {
         Matrix4f modelViewMatrix,
         Matrix4f projectionMatrix
     ) {
-        // MC 26.1: Blit the secondary framebuffer's content onto the main render target.
-        // We use blitAndBlendToTexture which draws a textured fullscreen quad
-        // onto the main render target's color texture.
         RenderTarget mainTarget = net.minecraft.client.Minecraft.getInstance().getMainRenderTarget();
 
-        if (textureProvider.getColorTextureView() == null || mainTarget.getColorTextureView() == null) {
+        if (
+            textureProvider.getColorTextureView() == null ||
+            mainTarget.getColorTextureView() == null ||
+            mainTarget.getDepthTextureView() == null
+        ) {
             return;
         }
 
-        // Disable stencil during the blit — the RenderPass created by blitAndBlendToTexture
-        // may not respect GL stencil state. Instead we rely on the blit drawing the full screen
-        // and the portal content only being rendered in the portal area of the secondary buffer
-        // (since the secondary buffer was rendered with the portal world camera).
-        textureProvider.blitAndBlendToTexture(mainTarget.getColorTextureView());
+        MeshData meshData = buildPortalAreaMesh(portal);
+        if (meshData == null) {
+            return;
+        }
+
+        var cameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
+        Matrix4f currentModelView = new Matrix4f(modelViewMatrix);
+        var dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(
+            currentModelView,
+            new Vector4f(1.0F, 1.0F, 1.0F, 1.0F),
+            new Vector3f(),
+            new Matrix4f()
+        );
+
+        var vertexBuffer = IPRenderPipelines.PORTAL_AREA_TEXTURED.getVertexFormat()
+            .uploadImmediateVertexBuffer(meshData.vertexBuffer());
+
+        try (meshData; RenderPass renderPass = RenderSystem.getDevice()
+            .createCommandEncoder()
+            .createRenderPass(
+                () -> "Immersive Portals portal composite",
+                mainTarget.getColorTextureView(),
+                OptionalInt.empty(),
+                mainTarget.getDepthTextureView(),
+                OptionalDouble.empty()
+            )) {
+            renderPass.setPipeline(IPRenderPipelines.PORTAL_AREA_TEXTURED);
+            RenderSystem.bindDefaultUniforms(renderPass);
+            renderPass.setUniform("DynamicTransforms", dynamicTransforms);
+            renderPass.bindTexture(
+                "Sampler0",
+                textureProvider.getColorTextureView(),
+                RenderSystem.getSamplerCache().getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR)
+            );
+            renderPass.setVertexBuffer(0, vertexBuffer);
+            renderPass.draw(0, meshData.drawState().vertexCount());
+        }
+    }
+
+    private static MeshData buildPortalAreaMesh(Portal portal) {
+        Tesselator tessellator = Tesselator.getInstance();
+        BufferBuilder bufferBuilder = tessellator.begin(
+            VertexFormat.Mode.TRIANGLES,
+            DefaultVertexFormat.POSITION
+        );
+
+        Vec3 cameraPos = CHelper.getCurrentCameraPos();
+        Vec3 originRelativeToCamera = portal.getOriginPos().subtract(cameraPos);
+
+        TriangleConsumer triangleConsumer = (p0x, p0y, p0z, p1x, p1y, p1z, p2x, p2y, p2z) -> {
+            bufferBuilder.addVertex((float) p0x, (float) p0y, (float) p0z);
+            bufferBuilder.addVertex((float) p1x, (float) p1y, (float) p1z);
+            bufferBuilder.addVertex((float) p2x, (float) p2y, (float) p2z);
+        };
+
+        portal.renderViewAreaMesh(originRelativeToCamera, triangleConsumer);
+
+        return bufferBuilder.build();
     }
 
     public static void renderScreenTriangle() {

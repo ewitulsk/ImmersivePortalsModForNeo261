@@ -2,6 +2,7 @@ package qouteall.imm_ptl.core.ducks;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.Lightmap;
 
 public interface IEGameRenderer {
@@ -19,7 +20,16 @@ public interface IEGameRenderer {
 
     // MC 26.1: Re-extract camera render state from the current mainCamera.
     // Needed when switching worlds for portal rendering.
-    void ip_extractCamera(net.minecraft.client.DeltaTracker deltaTracker);
+    void ip_extractCamera(DeltaTracker deltaTracker);
+
+    // Rebuild the shared lightmap render state from the current camera/world.
+    void ip_extractLightmap(float partialTick);
+
+    // Force a fresh lightmap state update before extracting.
+    void ip_forceExtractLightmap(float partialTick);
+
+    // Refresh camera, hand, and lightmap state immediately after client teleportation.
+    void ip_onClientPlayerTeleported(DeltaTracker deltaTracker);
 
     // MC 26.1: Accessors for direct LevelRenderer.renderLevel() calls
     net.minecraft.client.renderer.fog.FogRenderer ip_getFogRenderer();

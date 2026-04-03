@@ -94,7 +94,11 @@ public class CrossPortalEntityRenderer {
         if (IrisInterface.invoker.isIrisPresent()) {
             return false;
         }
-        return IPGlobal.correctCrossPortalEntityRendering;
+        // The old cross-portal entity path depends on renderer hooks that no
+        // longer exist in MC 26.1. Leaving the visibility/camera logic active
+        // without a working projection renderer causes first-person hand and
+        // entity corruption as soon as a portal is present.
+        return false;
     }
     
     public static void onEndRenderingEntitiesAndBlockEntities(PoseStack matrixStack) {
@@ -339,6 +343,9 @@ public class CrossPortalEntityRenderer {
     }
     
     public static boolean shouldRenderPlayerDefault() {
+        if (!isCrossPortalRenderingEnabled()) {
+            return false;
+        }
         if (!IPGlobal.renderYourselfInPortal) {
             return false;
         }
@@ -370,6 +377,9 @@ public class CrossPortalEntityRenderer {
     
     public static boolean shouldRenderEntityNow(Entity entity) {
         Validate.notNull(entity);
+        if (!isCrossPortalRenderingEnabled()) {
+            return true;
+        }
         if (IrisInterface.invoker.isRenderingShadowMap()) {
             return true;
         }

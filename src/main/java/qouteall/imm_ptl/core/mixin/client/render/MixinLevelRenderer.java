@@ -13,6 +13,9 @@ import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.OptionsRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
@@ -91,6 +94,18 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     @Shadow
     @Final
     private net.minecraft.client.renderer.SectionOcclusionGraph sectionOcclusionGraph;
+
+    @Shadow
+    @Final
+    private OptionsRenderState optionsRenderState;
+
+    @Shadow
+    @Final
+    LevelRenderState levelRenderState;
+
+    @Shadow
+    @Final
+    private FeatureRenderDispatcher featureRenderDispatcher;
 
     @Shadow
     @Final
@@ -434,6 +449,7 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
         // VertexBuffer fields (starBuffer, skyBuffer, darkBuffer, cloudBuffer)
         // and deinitTransparency() were removed in MC 26.1
 
+        featureRenderDispatcher.close();
         level = null;
     }
     
@@ -445,5 +461,15 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     @Override
     public ObjectArrayList<SectionRenderDispatcher.RenderSection> portal_getChunkInfoList() {
         return visibleSections;
+    }
+
+    @Override
+    public LevelRenderState ip_getLevelRenderState() {
+        return levelRenderState;
+    }
+
+    @Override
+    public OptionsRenderState ip_getOptionsRenderState() {
+        return optionsRenderState;
     }
 }

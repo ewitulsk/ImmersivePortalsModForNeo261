@@ -31,6 +31,15 @@ public class CrossPortalViewRendering {
         if (!IPGlobal.enableCrossPortalView) {
             return false;
         }
+
+        // The fullscreen cross-portal path is still using pre-26.1 camera/render
+        // assumptions. In first person it can take over the whole frame while the
+        // player is entering a portal, which matches the "entered the nether but
+        // still rendering the overworld" bug. Keep it disabled until this path is
+        // ported against the 26.1 frame graph.
+        if (!isThirdPerson()) {
+            return false;
+        }
         
         Entity cameraEntity = client().getCameraEntity();
         

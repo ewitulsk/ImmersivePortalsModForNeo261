@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 
 import java.util.Optional;
 
@@ -55,6 +56,21 @@ public class IPRenderPipelines {
         .withVertexShader("core/position_color")
         .withFragmentShader("core/position_color")
         .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES)
+        .withCull(false)
+        .build();
+
+    /**
+     * Pipeline for compositing a rendered portal framebuffer onto the portal mesh.
+     * The fragment shader samples the bound framebuffer texture by screen
+     * position, so the portal behaves like a window instead of a textured quad.
+     */
+    public static final RenderPipeline PORTAL_AREA_TEXTURED = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
+        .withLocation("immersive_portals/pipeline/portal_area_textured")
+        .withVertexShader(Identifier.parse("immersive_portals:core/portal_draw_fb_in_area"))
+        .withFragmentShader(Identifier.parse("immersive_portals:core/portal_draw_fb_in_area"))
+        .withSampler("Sampler0")
+        .withVertexFormat(DefaultVertexFormat.POSITION, VertexFormat.Mode.TRIANGLES)
+        .withDepthStencilState(DepthStencilState.DEFAULT)
         .withCull(false)
         .build();
 

@@ -364,7 +364,10 @@ public abstract class PortalRenderer {
         }
         
         switch (IPGlobal.renderMode) {
-            case normal -> switchRenderer(IPCGlobal.rendererUsingStencil);
+            // MC 26.1: the old stencil-in-main-target path is not compatible with the
+            // frame-graph render flow yet. Route normal rendering through the
+            // off-screen framebuffer compositor until the stencil path is rewritten.
+            case normal -> switchRenderer(IPCGlobal.rendererUsingFrameBuffer);
             case compatibility -> switchRenderer(IPCGlobal.rendererUsingFrameBuffer);
             case debug -> switchRenderer(IPCGlobal.rendererDebug);
             case none -> switchRenderer(IPCGlobal.rendererDummy);

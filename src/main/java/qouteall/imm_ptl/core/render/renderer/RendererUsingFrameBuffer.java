@@ -22,10 +22,11 @@ import java.util.List;
 
 public class RendererUsingFrameBuffer extends PortalRenderer {
     SecondaryFrameBuffer secondaryFrameBuffer = new SecondaryFrameBuffer();
+    private static int debugPortalRenderCount = 0;
     
     @Override
     public void onBeforeTranslucentRendering(Matrix4f modelView) {
-        renderPortals(modelView);
+        // MC 26.1: the old pre-translucent hook no longer fires reliably.
     }
     
     @Override
@@ -36,6 +37,24 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
     @Override
     public void onHandRenderingEnded() {
     
+    }
+
+    @Override
+    public void onBeforeHandRendering(Matrix4f modelView) {
+        if (PortalRendering.isRendering()) {
+            return;
+        }
+
+        debugPortalRenderCount++;
+        if (debugPortalRenderCount % 60 == 1) {
+            org.slf4j.LoggerFactory.getLogger("ImmPtlFrameBuffer").info(
+                "[ImmPtl FrameBufferDebug] onBeforeHandRendering frame={} dim={}",
+                debugPortalRenderCount,
+                client().level != null ? client().level.dimension().identifier() : "null"
+            );
+        }
+
+        renderPortals(modelView);
     }
     
     @Override
@@ -67,6 +86,11 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         if (!testShouldRenderPortal(portal, modelView)) {
             return;
         }
+
+        org.slf4j.LoggerFactory.getLogger("ImmPtlFrameBuffer").info(
+            "[ImmPtl FrameBufferDebug] doRenderPortal {} dest={}",
+            portal, portal.getDestDim().identifier()
+        );
         
         PortalRendering.pushPortalLayer(portal);
         
@@ -90,8 +114,6 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         CHelper.enableDepthClamp();
         renderSecondBufferIntoMainBuffer(portal, modelView);
         CHelper.disableDepthClamp();
-        
-        MyRenderHelper.debugFramebufferDepth();
     }
     
     @Override
@@ -110,12 +132,15 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
     ) {
         FrontClipping.updateInnerClipping(modelView);
         return QueryManager.renderAndGetDoesAnySamplePass(() -> {
+            // The visibility query should only test coverage against the current depth buffer.
+            // Writing color/depth here mutates the outer frame and can turn a nearby portal
+            // into what looks like a fullscreen overlay after teleport.
             ViewAreaRenderer.renderPortalArea(
                 portal, Vec3.ZERO,
                 modelView,
                 new Matrix4f(),
-                true, true,
-                true, true
+                true, false,
+                false, true
             );
         });
     }

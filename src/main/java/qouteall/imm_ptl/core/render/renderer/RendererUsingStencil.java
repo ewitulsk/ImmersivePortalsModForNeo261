@@ -160,69 +160,73 @@ public class RendererUsingStencil extends PortalRenderer {
 
         int outerPortalStencilValue = PortalRendering.getPortalLayer();
 
+        // MC 26.1 approach:
+        // 1. Mark stencil for portal area (portal area = outerPortalStencilValue + 1)
+        // 2. Clear depth ONLY in portal area (so portal world terrain can render there)
+        // 3. Skip frame graph clear & render portal world on top of outer world
+        //    - Inside portal: depth=1.0, portal terrain/sky renders
+        //    - Outside portal: outer world depth blocks portal terrain
+
         net.minecraft.util.profiling.Profiler.get().push("render_view_area");
-
-        // MC 26.1: Bypass occlusion query — it doesn't work correctly with the new
-        // GPU pipeline. Always render the portal if it passed frustum culling.
         renderPortalViewAreaToStencil(portal, modelView);
-        boolean anySamplePassed = true;
-
         net.minecraft.util.profiling.Profiler.get().pop();
 
-        if (!anySamplePassed) {
-            setStencilStateForWorldRendering();
-            return;
-        }
-
         PortalRendering.pushPortalLayer(portal);
-
         int thisPortalStencilValue = outerPortalStencilValue + 1;
 
+        // Clear depth in portal area so portal world can render there
         if (!portal.isFuseView()) {
             net.minecraft.util.profiling.Profiler.get().push("clear_depth_of_view_area");
             clearDepthOfThePortalViewArea(portal);
             net.minecraft.util.profiling.Profiler.get().pop();
         }
 
-        // MC 26.1: The frame graph clears the stencil buffer during renderLevel(),
-        // so stencil-based clipping cannot work with the current approach.
-        // Disable stencil for now so the portal world at least renders.
-        // TODO: Implement portal clipping via secondary framebuffer or scissor test
-        GL11.glDisable(GL11.GL_STENCIL_TEST);
+        // Disable stencil for portal world rendering (frame graph doesn't know about it)
+        GL11.glDisable(GL_STENCIL_TEST);
 
-        // Log player position, portal origin/dest, and computed camera pos
+        // Query current depth at a test pixel to verify depth was cleared in portal area
         {
-            Vec3 playerPos = client().gameRenderer.getMainCamera().position();
-            Vec3 portalOrigin = portal.getOriginPos();
-            Vec3 portalDest = portal.getDestPos();
-            Vec3 computedCamPos = PortalRendering.getRenderingCameraPos();
-            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
-                "[ImmPtl StencilDebug] CAMERA: playerPos={} portalOrigin={} portalDest={} computedCamPos={} scale={}",
-                playerPos, portalOrigin, portalDest, computedCamPos, portal.getScale()
+            float[] depthVal = new float[1];
+            int testX = client().getWindow().getWidth() / 2;
+            int testY = client().getWindow().getHeight() / 2;
+            GL11.glReadPixels(testX, testY, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depthVal);
+            org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
+                "[PortalFlow] PRE-RENDER depthAtCenter={} skipFrameGraphClear about to be set to true",
+                depthVal[0]
             );
         }
 
-        renderPortalContent(portal);
-        // Log what the fog color was — if it's (0,0,0) the entire nether view is just fog
+        // Skip the frame graph's clear so the outer world pixels are preserved
+        skipFrameGraphClear = true;
+        org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
+            "[PortalFlow] skipFrameGraphClear=TRUE, calling renderPortalContent"
+        );
+        try {
+            renderPortalContent(portal);
+        } finally {
+            skipFrameGraphClear = false;
+            org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
+                "[PortalFlow] skipFrameGraphClear=FALSE, renderPortalContent done"
+            );
+        }
+
+        // Check depth again after portal render
         {
-            var fogData = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState.fogData;
-            var camPos = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState.pos;
-            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
-                "[ImmPtl StencilDebug] POST-RENDER fogColor={} fogStart={} fogEnd={} camPos={}",
-                fogData != null ? fogData.color : "null",
-                fogData != null ? fogData.environmentalStart : "null",
-                fogData != null ? fogData.environmentalEnd : "null",
-                camPos
+            float[] depthVal = new float[1];
+            int testX = client().getWindow().getWidth() / 2;
+            int testY = client().getWindow().getHeight() / 2;
+            GL11.glReadPixels(testX, testY, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depthVal);
+            org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
+                "[PortalFlow] POST-RENDER depthAtCenter={}", depthVal[0]
             );
         }
 
         PortalRendering.popPortalLayer();
 
-        if (!portal.isFuseView()) {
-            restoreDepthOfPortalViewArea(portal, modelView, thisPortalStencilValue);
-        }
-
-        clampStencilValue(outerPortalStencilValue);
+        // Restore stencil and depth state
+        GL11.glEnable(GL_STENCIL_TEST);
+        setStencilStateForWorldRendering();
+        GlStateManager._enableDepthTest();
     }
 
     @Override

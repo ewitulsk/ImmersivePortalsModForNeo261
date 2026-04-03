@@ -56,6 +56,45 @@ public class MyGameRenderer {
     public static Minecraft client() { return Minecraft.getInstance(); }
     
     private static final LimitedLogger limitedLogger = new LimitedLogger(10);
+    private static int restoreDebugCounter = 0;
+
+    private static void copyFogData(
+        net.minecraft.client.renderer.fog.FogData from,
+        net.minecraft.client.renderer.fog.FogData to
+    ) {
+        to.environmentalStart = from.environmentalStart;
+        to.renderDistanceStart = from.renderDistanceStart;
+        to.environmentalEnd = from.environmentalEnd;
+        to.renderDistanceEnd = from.renderDistanceEnd;
+        to.skyEnd = from.skyEnd;
+        to.cloudEnd = from.cloudEnd;
+        to.color.set(from.color);
+    }
+
+    private static void copyOptionsRenderState(
+        net.minecraft.client.renderer.state.OptionsRenderState from,
+        net.minecraft.client.renderer.state.OptionsRenderState to
+    ) {
+        to.cloudRange = from.cloudRange;
+        to.cutoutLeaves = from.cutoutLeaves;
+        to.improvedTransparency = from.improvedTransparency;
+        to.ambientOcclusion = from.ambientOcclusion;
+        to.menuBackgroundBlurriness = from.menuBackgroundBlurriness;
+        to.panoramaSpeed = from.panoramaSpeed;
+        to.maxAnisotropyValue = from.maxAnisotropyValue;
+        to.textureFiltering = from.textureFiltering;
+        to.bobView = from.bobView;
+        to.hideGui = from.hideGui;
+        to.screenEffectScale = from.screenEffectScale;
+        to.glintSpeed = from.glintSpeed;
+        to.glintStrength = from.glintStrength;
+        to.damageTiltStrength = from.damageTiltStrength;
+        to.backgroundForChatOnly = from.backgroundForChatOnly;
+        to.textBackgroundOpacity = from.textBackgroundOpacity;
+        to.cloudStatus = from.cloudStatus;
+        to.cameraType = from.cameraType;
+        to.renderDistance = from.renderDistance;
+    }
     
 //    public static final int MAX_SECONDARY_BUFFER_NUM = 2;
     
@@ -131,6 +170,8 @@ public class MyGameRenderer {
         ResourceKey<Level> newDimension = newWorld.dimension();
         
         LevelRenderer worldRenderer = ClientWorldLoader.getWorldRenderer(newDimension);
+        IEWorldRenderer ieWorldRenderer = (IEWorldRenderer) worldRenderer;
+        var portalLevelRenderState = ieWorldRenderer.ip_getLevelRenderState();
         
         CHelper.checkGlError();
         
@@ -151,6 +192,9 @@ public class MyGameRenderer {
             ((IEWorldRenderer) oldWorldRenderer).portal_getChunkInfoList();
         HitResult oldCrosshairTarget = client().hitResult;
         Camera oldCamera = client().gameRenderer.getMainCamera();
+        Camera oldCameraSnapshot = new Camera();
+        ((IECamera) oldCameraSnapshot).ip_copyStateFrom(oldCamera);
+        Camera oldOriginalCamera = RenderStates.originalCamera;
         PostChain oldTransparencyShader = ((IEWorldRenderer) worldRenderer).portal_getTransparencyShader();
         RenderBuffers oldRenderBuffers = ((IEWorldRenderer) worldRenderer).ip_getRenderBuffers();
         RenderBuffers oldClientRenderBuffers = client().renderBuffers();
@@ -158,17 +202,24 @@ public class MyGameRenderer {
             ((IESectionRenderDispatcher) worldRenderer.getSectionRenderDispatcher())
                 .ip_getFixedBuffers();
         Frustum oldFrustum = ((IEWorldRenderer) worldRenderer).portal_getFrustum();
+        var oldShaderFog = RenderSystem.getShaderFog();
         
         // the projection matrix contains view bobbing.
         // the view bobbing is related with scale
         // In MC 26.1, projection matrix is managed by GPU buffers, not RenderSystem
         Matrix4f oldModelViewMatrix = new Matrix4f(RenderSystem.getModelViewMatrix());
+        RenderSystem.backupProjectionMatrix();
         
         ObjectArrayList<SectionRenderDispatcher.RenderSection> newChunkInfoList =
             VisibleSectionDiscovery.takeList();
         ((IEWorldRenderer) oldWorldRenderer).portal_setChunkInfoList(newChunkInfoList);
         
         Object irisPipeline = IrisInterface.invoker.getPipeline(worldRenderer);
+
+        copyOptionsRenderState(
+            client().gameRenderer.getGameRenderState().optionsRenderState,
+            ieWorldRenderer.ip_getOptionsRenderState()
+        );
         
         // switch (note: it will no longer switch the world that client player is in )
         ((IEMinecraftClient) client()).ip_setWorldRenderer(worldRenderer);
@@ -187,7 +238,7 @@ public class MyGameRenderer {
         if (!PortalRendering.shouldRenderHitResult()) {
             client().hitResult = null;
         }
-        ieGameRenderer.ip_setCamera(newCamera);
+        RenderStates.originalCamera = oldCameraSnapshot;
         
         RenderBuffers newRenderBuffers = null;
         if (IPGlobal.useSecondaryEntityVertexConsumer) {
@@ -222,19 +273,16 @@ public class MyGameRenderer {
 
         IrisInterface.invoker.setPipeline(worldRenderer, null);
         
-        //update lightmap
-        // In MC 26.1, Lightmap no longer has updateLightTexture().
-        // It uses render(LightmapRenderState) called from the render loop.
-        
         // MC 26.1: Set up the portal camera render state.
         // Strategy: save the outer camera's good projection, let newCamera compute
         // position/rotation, then extract into cameraState and restore projection.
         {
-            var cameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
+            var cameraState = portalLevelRenderState.cameraRenderState;
+            var outerCameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
 
             // Save the outer world's valid projection matrix
-            org.joml.Matrix4f savedProjection = new org.joml.Matrix4f(cameraState.projectionMatrix);
-            float savedDepthFar = cameraState.depthFar;
+            org.joml.Matrix4f savedProjection = new org.joml.Matrix4f(outerCameraState.projectionMatrix);
+            float savedDepthFar = outerCameraState.depthFar;
 
             // Set up new camera with entity, level, and let it compute rotation/position
             newCamera.setEntity(client().player);
@@ -248,6 +296,19 @@ public class MyGameRenderer {
             // Tick the camera to update the attribute probe (fog color, sky color, etc.)
             // for the destination world/position. Without this, fog is black.
             newCamera.tick();
+
+            // Mirror the fully initialized portal camera into GameRenderer.mainCamera for the
+            // duration of the inner render. 26.1 still has subsystems such as the lightmap
+            // extractor reading renderer.getMainCamera() directly.
+            ((IECamera) oldCamera).ip_copyStateFrom(newCamera);
+
+            // Refresh the destination lightmap after the portal camera is fully initialized.
+            // In 26.1 the extractor reads mainCamera/client.level state directly, so doing this
+            // earlier leaves the helper lightmap stuck on stale or black values.
+            ieGameRenderer.ip_forceExtractLightmap(RenderStates.getPartialTick());
+            helper.lightmapTexture.render(
+                client().gameRenderer.getGameRenderState().lightmapRenderState
+            );
 
             // Extract the new camera's render state (position, rotation, etc.) into cameraState
             float cameraEntityPartialTicks = newCamera.getCameraEntityPartialTicks(client().getDeltaTracker());
@@ -263,19 +324,23 @@ public class MyGameRenderer {
             // Apply portal camera transformation to the view rotation matrix.
             // This rotates the view to account for portal orientation differences.
             // Use TransformationManager which reads the WorldRenderInfo stack.
-            cameraState.viewRotationMatrix = TransformationManager.processTransformation(
-                newCamera, cameraState.viewRotationMatrix
+            Matrix4f transformedViewRotation = TransformationManager.processTransformation(
+                newCamera, new Matrix4f(cameraState.viewRotationMatrix)
             );
+            cameraState.viewRotationMatrix.set(transformedViewRotation);
 
             // Compute fog for the new world/position
             // Compute fog for the destination world
             cameraState.fogType = newCamera.getFluidInCamera();
-            cameraState.fogData = ((IEGameRenderer) client().gameRenderer).ip_getFogRenderer().setupFog(
-                newCamera,
-                client().options.getEffectiveRenderDistance(),
-                client().getDeltaTracker(),
-                0.0f,
-                newWorld
+            copyFogData(
+                ((IEGameRenderer) client().gameRenderer).ip_getFogRenderer().setupFog(
+                    newCamera,
+                    client().options.getEffectiveRenderDistance(),
+                    client().getDeltaTracker(),
+                    0.0f,
+                    newWorld
+                ),
+                cameraState.fogData
             );
 
             // Rebuild cull frustum at portal destination with the transformed view rotation
@@ -293,8 +358,8 @@ public class MyGameRenderer {
 
         // Re-prepare chunk renders with the portal-transformed view rotation matrix.
         // extractLevel used the raw camera rotation, but we need the portal-transformed one.
-        var cameraState2 = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
-        client().gameRenderer.getGameRenderState().levelRenderState.chunkSectionsToRender =
+        var cameraState2 = portalLevelRenderState.cameraRenderState;
+        portalLevelRenderState.chunkSectionsToRender =
             worldRenderer.prepareChunkRenders(cameraState2.viewRotationMatrix);
 
         {
@@ -302,7 +367,7 @@ public class MyGameRenderer {
             int visSz = visibleSections != null ? visibleSections.size() : -1;
             int loadedChunks = newWorld.getChunkSource().getLoadedChunksCount();
             // Check if chunkSectionsToRender has actual draw data
-            var cstr = client().gameRenderer.getGameRenderState().levelRenderState.chunkSectionsToRender;
+            var cstr = portalLevelRenderState.chunkSectionsToRender;
             int maxIndices = cstr != null ? cstr.maxIndicesRequired() : -1;
             int drawGroupCount = 0;
             if (cstr != null) {
@@ -334,7 +399,7 @@ public class MyGameRenderer {
         invokeWrapper.accept(() -> {
             net.minecraft.util.profiling.Profiler.get().push("render_portal_content");
             IEGameRenderer ieGR = (IEGameRenderer) client().gameRenderer;
-            var cameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
+            var cameraState = portalLevelRenderState.cameraRenderState;
             org.joml.Matrix4f modelViewMat = new org.joml.Matrix4f(cameraState.viewRotationMatrix);
 
             com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(
@@ -349,9 +414,9 @@ public class MyGameRenderer {
                 net.minecraft.client.renderer.fog.FogRenderer.FogMode.WORLD
             );
 
-            var chunkSections = client().gameRenderer.getGameRenderState().levelRenderState.chunkSectionsToRender;
+            var chunkSections = portalLevelRenderState.chunkSectionsToRender;
 
-            // Force disable ALL GL state that might interfere
+            // Force disable GL state that might interfere
             org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_STENCIL_TEST);
             org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
             org.lwjgl.opengl.GL11.glColorMask(true, true, true, true);
@@ -395,7 +460,8 @@ public class MyGameRenderer {
         
         ((IEParticleManager) client().particleEngine).ip_setWorld(oldWorld);
         client().hitResult = oldCrosshairTarget;
-        ieGameRenderer.ip_setCamera(oldCamera);
+        ((IECamera) oldCamera).ip_copyStateFrom(oldCameraSnapshot);
+        RenderStates.originalCamera = oldOriginalCamera;
         
         ((IEWorldRenderer) worldRenderer).portal_setTransparencyShader(oldTransparencyShader);
         
@@ -412,8 +478,25 @@ public class MyGameRenderer {
             returnRenderBuffersObject(newRenderBuffers);
         }
 
-        // MC 26.1: Restore the outer world's camera render state.
-        ((IEGameRenderer) client().gameRenderer).ip_extractCamera(client().getDeltaTracker());
+        RenderSystem.restoreProjectionMatrix();
+
+        // The portal pass runs immediately before the outer hand render. Rebuild
+        // the outer camera render state explicitly so the hand path does not keep
+        // a portal-world transform/fog state for the rest of the frame.
+        ieGameRenderer.ip_extractCamera(client().getDeltaTracker());
+
+        // The model-view stack is used by renderItemInHand via push/pop. If the
+        // inner world render leaves the stack at the wrong depth, the hand gets
+        // rendered in world-space positions. Clear the stack and restore the
+        // outer top matrix explicitly.
+        RenderSystem.getModelViewStack().clear();
+        RenderSystem.getModelViewMatrix().set(oldModelViewMatrix);
+
+        var outerCameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
+        ieGameRenderer.ip_getFogRenderer().updateBuffer(outerCameraState.fogData);
+        if (oldShaderFog != null) {
+            RenderSystem.setShaderFog(oldShaderFog);
+        }
         // Restore Globals UBO with outer world camera position
         client().gameRenderer.getGlobalSettingsUniform().update(
             client().getWindow().getWidth(),
@@ -425,11 +508,22 @@ public class MyGameRenderer {
             oldCamera.position(),
             false
         );
+
+        restoreDebugCounter++;
+        if (restoreDebugCounter % 60 == 1) {
+            org.slf4j.LoggerFactory.getLogger("ImmPtl RestoreDebug").info(
+                "[ImmPtl RestoreDebug] restored outer dim={} mainCamId={} mainCamPos={} cameraStatePos={} modelViewM30={} modelViewM31={} modelViewM32={}",
+                oldWorld.dimension().identifier(),
+                System.identityHashCode(oldCamera),
+                oldCamera.position(),
+                outerCameraState.pos,
+                oldModelViewMatrix.m30(),
+                oldModelViewMatrix.m31(),
+                oldModelViewMatrix.m32()
+            );
+        }
         
         ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
-        
-        // In MC 26.1, projection matrix is managed by GPU buffers
-        RenderSystem.getModelViewMatrix().set(oldModelViewMatrix);
 
         IrisInterface.invoker.setPipeline(worldRenderer, irisPipeline);
         
@@ -438,6 +532,7 @@ public class MyGameRenderer {
                 oldCamera,
                 client().crosshairPickEntity
             );
+        client().getBlockEntityRenderDispatcher().prepare(oldCamera.position());
         
         CHelper.checkGlError();
         

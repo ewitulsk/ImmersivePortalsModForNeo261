@@ -6,6 +6,8 @@ import net.minecraft.world.phys.Vec3;
 
 public interface IECamera {
     void ip_resetState(Vec3 pos, ClientLevel currWorld);
+
+    void ip_copyStateFrom(net.minecraft.client.Camera other);
     
     void portal_setPos(Vec3 pos);
     
