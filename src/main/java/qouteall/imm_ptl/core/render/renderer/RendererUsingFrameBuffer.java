@@ -39,7 +39,20 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         if (PortalRendering.isRendering()) {
             return;
         }
+
+        // Save the model-view matrix. Portal rendering (testShouldRenderPortal →
+        // ViewAreaRenderer.renderPortalArea) overwrites it with the view rotation via
+        // RenderSystem.getModelViewMatrix().set(). Vanilla's renderItemInHand() expects
+        // the model-view to be in its pre-portal-rendering state (identity at stack
+        // depth 0). Without this save/restore, the view rotation gets applied twice
+        // and the hand flips/freezes.
+        Matrix4f savedModelView = new Matrix4f(RenderSystem.getModelViewMatrix());
+
         renderPortals(modelView);
+
+        // Restore the model-view matrix so vanilla hand rendering works correctly
+        RenderSystem.getModelViewStack().clear();
+        RenderSystem.getModelViewMatrix().set(savedModelView);
     }
     
     @Override
@@ -59,8 +72,6 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
 //        ((IEFrameBuffer) client().getMainRenderTarget()).setIsStencilBufferEnabledAndReload(false);
     }
     
-    private static int diagCounter = 0;
-
     protected void doRenderPortal(
         Portal portal,
         Matrix4f modelView
@@ -80,30 +91,11 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
 
         ((IEMinecraftClient) client()).ip_setFrameBuffer(secondaryFrameBuffer.fb);
 
-        // Verify the redirect worked
-        boolean redirectOk = (client().getMainRenderTarget() == secondaryFrameBuffer.fb);
-        boolean sameTarget = (oldFrameBuffer == secondaryFrameBuffer.fb);
-
-        // MC 26.1: The GL clear below is a no-op for the frame graph (frame graph
-        // manages its own clears via CommandEncoder). Remove the stale GL calls.
-
         renderPortalContent(portal);
 
         ((IEMinecraftClient) client()).ip_setFrameBuffer(oldFrameBuffer);
 
         PortalRendering.popPortalLayer();
-
-        diagCounter++;
-        if (diagCounter % 60 == 1) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtl").info(
-                "[DIAG] redirectOk={} sameTarget={} oldFb={}x{} secFb={}x{} secColor={} secDepth={}",
-                redirectOk, sameTarget,
-                oldFrameBuffer.width, oldFrameBuffer.height,
-                secondaryFrameBuffer.fb.width, secondaryFrameBuffer.fb.height,
-                secondaryFrameBuffer.fb.getColorTextureView() != null,
-                secondaryFrameBuffer.fb.getDepthTextureView() != null
-            );
-        }
 
         CHelper.enableDepthClamp();
         renderSecondBufferIntoMainBuffer(portal, modelView);

@@ -56,7 +56,6 @@ public class MyGameRenderer {
     public static Minecraft client() { return Minecraft.getInstance(); }
     
     private static final LimitedLogger limitedLogger = new LimitedLogger(10);
-    private static int ip_portalRenderDiagCounter = 0;
 
     private static void copyFogData(
         net.minecraft.client.renderer.fog.FogData from,
@@ -396,21 +395,6 @@ public class MyGameRenderer {
             );
 
             var chunkSections = portalLevelRenderState.chunkSectionsToRender;
-
-            // Log where the frame graph will render to
-            {
-                var mainRT = client().getMainRenderTarget();
-                var mainColorId = mainRT.getColorTextureView() != null ?
-                    System.identityHashCode(mainRT.getColorTextureView()) : -1;
-                ip_portalRenderDiagCounter++;
-                if (ip_portalRenderDiagCounter % 60 == 1) {
-                    org.slf4j.LoggerFactory.getLogger("ImmPtl").info(
-                        "[DIAG] renderLevel target: mainRT={}x{} colorViewId={} isSecondary={}",
-                        mainRT.width, mainRT.height, mainColorId,
-                        System.identityHashCode(mainRT)
-                    );
-                }
-            }
 
             worldRenderer.renderLevel(
                 ieGR.ip_getResourcePool(),

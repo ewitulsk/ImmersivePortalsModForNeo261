@@ -81,7 +81,6 @@ public class MyRenderHelper {
 
         MeshData meshData = buildPortalAreaMesh(portal);
         if (meshData == null) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtl").warn("[DIAG] Portal mesh is null, skipping composite");
             return;
         }
 
