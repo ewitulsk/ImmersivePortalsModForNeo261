@@ -113,20 +113,10 @@ public abstract class PortalRenderer {
                 renderables.add(globalPortal);
             }
         }
-        
-        Vec3 debugCamPos = TransformationManager.getIsometricAdjustedCameraPos();
+
         world.entitiesForRendering().forEach(e -> {
             if (e instanceof Portal portal) {
-                boolean skip = shouldSkipRenderingPortal(portal, frustumSupplier);
-                double dist = portal.getDistanceToNearestPointInPortal(debugCamPos);
-                boolean roughVis = portal.isRoughlyVisibleTo(debugCamPos);
-                boolean valid = portal.isPortalValid();
-                boolean visible = portal.isVisible();
-                org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
-                    "[CullDebug] portal={} skip={} dist={} roughVis={} valid={} visible={} cam={}",
-                    portal, skip, String.format("%.2f", dist), roughVis, valid, visible, debugCamPos
-                );
-                if (!skip) {
+                if (!shouldSkipRenderingPortal(portal, frustumSupplier)) {
                     renderables.add(portal);
                 }
             }
@@ -139,46 +129,35 @@ public abstract class PortalRenderer {
         return renderables;
     }
     
-    private static int skipDebugCounter = 0;
-
     private static boolean shouldSkipRenderingPortal(Portal portal, Supplier<Frustum> frustumSupplier) {
-        boolean shouldLog = (skipDebugCounter++ % 60 == 0);
-
         if (!portal.isPortalValid()) {
-            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: isPortalValid=false", portal);
             return true;
         }
 
         // if max portal layer is 0, the invisible portals will be force rendered
         if (!portal.isVisible() && IPGlobal.maxPortalLayer != 0) {
-            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: isVisible=false", portal);
             return true;
         }
 
         if (RenderStates.getRenderedPortalNum() >= IPGlobal.portalRenderLimit) {
-            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: portalRenderLimit", portal);
             return true;
         }
 
         Vec3 cameraPos = TransformationManager.getIsometricAdjustedCameraPos();
 
         if (!portal.isRoughlyVisibleTo(cameraPos)) {
-            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: isRoughlyVisibleTo=false cameraPos={}", portal, cameraPos);
             return true;
         }
 
         if (PortalRendering.isRendering()) {
             Portal outerPortal = PortalRendering.getRenderingPortal();
-
             if (outerPortal.cannotRenderInMe(portal)) {
-                if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: cannotRenderInMe", portal);
                 return true;
             }
         }
 
         double distance = portal.getDistanceToNearestPointInPortal(cameraPos);
         if (distance > getRenderRange()) {
-            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: distance={} > renderRange={}", portal, distance, getRenderRange());
             return true;
         }
 
@@ -189,11 +168,8 @@ public abstract class PortalRenderer {
         // TODO: Re-enable once frustum construction is fixed for MC 26.1
 
         if (PortalRendering.isInvalidRecursionRendering(portal)) {
-            if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] SKIP {}: invalidRecursion", portal);
             return true;
         }
-
-        if (shouldLog) org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info("[CullDebug] PASS {}: distance={}", portal, distance);
 
         boolean predicateTest = NeoForge.EVENT_BUS.post(new PortalRenderingPredicateEvent(portal)).canRender();
         return !predicateTest;

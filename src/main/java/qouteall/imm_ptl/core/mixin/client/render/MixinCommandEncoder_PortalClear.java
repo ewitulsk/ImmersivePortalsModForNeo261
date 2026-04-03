@@ -31,9 +31,6 @@ public class MixinCommandEncoder_PortalClear {
      * Intercept createRenderPass and strip clear values when rendering portal worlds.
      * This is the primary clear mechanism used by the frame graph.
      */
-    private static int clearSkipCount = 0;
-    private static int clearPassCount = 0;
-
     @ModifyArgs(
         method = "createRenderPass(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/textures/GpuTextureView;Ljava/util/OptionalInt;Lcom/mojang/blaze3d/textures/GpuTextureView;Ljava/util/OptionalDouble;)Lcom/mojang/blaze3d/systems/RenderPass;",
         at = @At(
@@ -42,17 +39,7 @@ public class MixinCommandEncoder_PortalClear {
         )
     )
     private void onCreateRenderPass(Args args) {
-        clearPassCount++;
         if (RendererUsingStencil.skipFrameGraphClear) {
-            OptionalInt oldColor = (OptionalInt) args.get(2);
-            OptionalDouble oldDepth = (OptionalDouble) args.get(4);
-            clearSkipCount++;
-            if (clearSkipCount % 60 == 1) {
-                org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
-                    "[ClearDebug] SKIPPING createRenderPass clear #{} colorPresent={} depthPresent={}",
-                    clearSkipCount, oldColor.isPresent(), oldDepth.isPresent()
-                );
-            }
             args.set(2, OptionalInt.empty());
             args.set(4, OptionalDouble.empty());
         }

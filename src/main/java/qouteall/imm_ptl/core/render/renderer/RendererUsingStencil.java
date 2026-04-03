@@ -48,21 +48,10 @@ public class RendererUsingStencil extends PortalRenderer {
     // MC 26.1: Wire up portal rendering via onBeforeHandRendering,
     // which fires after the frame graph has completed (outer world fully rendered)
     // but before hand items are drawn.
-    private static int debugHandRenderCount = 0;
-
     @Override
     public void onBeforeHandRendering(Matrix4f modelView) {
-        debugHandRenderCount++;
-        if (debugHandRenderCount % 60 == 1) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
-                "[ImmPtl StencilDebug] onBeforeHandRendering called frame={}",
-                debugHandRenderCount
-            );
-        }
         doPortalRendering(modelView);
     }
-
-    private static int debugPortalRenderCount = 0;
 
     protected void doPortalRendering(Matrix4f modelView) {
         // MC 26.1 DEBUG: Skip recursive portal rendering to isolate the issue.
@@ -87,26 +76,7 @@ public class RendererUsingStencil extends PortalRenderer {
 
     protected void renderPortals(Matrix4f modelView) {
         List<Portal> portalsToRender = getPortalsToRender(modelView);
-
-        debugPortalRenderCount++;
-        if (debugPortalRenderCount % 60 == 1) {
-            // Count portal entities in the world
-            int portalEntityCount = 0;
-            for (net.minecraft.world.entity.Entity e : client().level.entitiesForRendering()) {
-                if (e instanceof Portal) portalEntityCount++;
-            }
-            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
-                "[ImmPtl StencilDebug] renderPortals called, portalsToRender={} portalEntitiesInWorld={} isRendering={} dim={}",
-                portalsToRender.size(), portalEntityCount, PortalRendering.isRendering(),
-                client().level.dimension().identifier()
-            );
-        }
-
         for (Portal portal : portalsToRender) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
-                "[ImmPtl StencilDebug] doRenderPortal: {} dest={}",
-                portal, portal.getDestDim().identifier()
-            );
             doRenderPortal(portal, modelView);
         }
     }
@@ -184,41 +154,12 @@ public class RendererUsingStencil extends PortalRenderer {
         // Disable stencil for portal world rendering (frame graph doesn't know about it)
         GL11.glDisable(GL_STENCIL_TEST);
 
-        // Query current depth at a test pixel to verify depth was cleared in portal area
-        {
-            float[] depthVal = new float[1];
-            int testX = client().getWindow().getWidth() / 2;
-            int testY = client().getWindow().getHeight() / 2;
-            GL11.glReadPixels(testX, testY, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depthVal);
-            org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
-                "[PortalFlow] PRE-RENDER depthAtCenter={} skipFrameGraphClear about to be set to true",
-                depthVal[0]
-            );
-        }
-
         // Skip the frame graph's clear so the outer world pixels are preserved
         skipFrameGraphClear = true;
-        org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
-            "[PortalFlow] skipFrameGraphClear=TRUE, calling renderPortalContent"
-        );
         try {
             renderPortalContent(portal);
         } finally {
             skipFrameGraphClear = false;
-            org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
-                "[PortalFlow] skipFrameGraphClear=FALSE, renderPortalContent done"
-            );
-        }
-
-        // Check depth again after portal render
-        {
-            float[] depthVal = new float[1];
-            int testX = client().getWindow().getWidth() / 2;
-            int testY = client().getWindow().getHeight() / 2;
-            GL11.glReadPixels(testX, testY, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depthVal);
-            org.slf4j.LoggerFactory.getLogger("ImmPtl StencilDebug").info(
-                "[PortalFlow] POST-RENDER depthAtCenter={}", depthVal[0]
-            );
         }
 
         PortalRendering.popPortalLayer();

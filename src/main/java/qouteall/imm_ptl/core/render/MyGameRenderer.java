@@ -56,7 +56,7 @@ public class MyGameRenderer {
     public static Minecraft client() { return Minecraft.getInstance(); }
     
     private static final LimitedLogger limitedLogger = new LimitedLogger(10);
-    private static int restoreDebugCounter = 0;
+    private static int ip_portalRenderDiagCounter = 0;
 
     private static void copyFogData(
         net.minecraft.client.renderer.fog.FogData from,
@@ -362,25 +362,6 @@ public class MyGameRenderer {
         portalLevelRenderState.chunkSectionsToRender =
             worldRenderer.prepareChunkRenders(cameraState2.viewRotationMatrix);
 
-        {
-            var visibleSections = ((IEWorldRenderer) worldRenderer).portal_getChunkInfoList();
-            int visSz = visibleSections != null ? visibleSections.size() : -1;
-            int loadedChunks = newWorld.getChunkSource().getLoadedChunksCount();
-            // Check if chunkSectionsToRender has actual draw data
-            var cstr = portalLevelRenderState.chunkSectionsToRender;
-            int maxIndices = cstr != null ? cstr.maxIndicesRequired() : -1;
-            int drawGroupCount = 0;
-            if (cstr != null) {
-                for (var entry : cstr.drawGroupsPerLayer().values()) {
-                    for (var draws : entry.values()) { drawGroupCount += draws.size(); }
-                }
-            }
-            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
-                "[ImmPtl StencilDebug] extractLevel: cameraPos={} visSections={} loadedChunks={} maxIndices={} drawGroups={} dim={}",
-                newCamera.position(), visSz, loadedChunks, maxIndices, drawGroupCount, newWorld.dimension()
-            );
-        }
-
         // MC 26.1: Update Globals UBO with the portal camera position.
         // The terrain shader uses CameraBlockPos/CameraOffset from this UBO to offset chunks.
         // Without this, chunks are positioned relative to the outer world's camera.
@@ -416,19 +397,20 @@ public class MyGameRenderer {
 
             var chunkSections = portalLevelRenderState.chunkSectionsToRender;
 
-            // Force disable GL state that might interfere
-            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_STENCIL_TEST);
-            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
-            org.lwjgl.opengl.GL11.glColorMask(true, true, true, true);
-            org.lwjgl.opengl.GL11.glDepthMask(true);
-
-            org.slf4j.LoggerFactory.getLogger("ImmPtlStencil").info(
-                "[ImmPtl StencilDebug] PRE-RENDER fogColor={} camPos={} newCamPos={} chunkSections={}",
-                cameraState.fogData.color,
-                cameraState.pos,
-                newCamera.position(),
-                chunkSections != null ? "non-null" : "NULL"
-            );
+            // Log where the frame graph will render to
+            {
+                var mainRT = client().getMainRenderTarget();
+                var mainColorId = mainRT.getColorTextureView() != null ?
+                    System.identityHashCode(mainRT.getColorTextureView()) : -1;
+                ip_portalRenderDiagCounter++;
+                if (ip_portalRenderDiagCounter % 60 == 1) {
+                    org.slf4j.LoggerFactory.getLogger("ImmPtl").info(
+                        "[DIAG] renderLevel target: mainRT={}x{} colorViewId={} isSecondary={}",
+                        mainRT.width, mainRT.height, mainColorId,
+                        System.identityHashCode(mainRT)
+                    );
+                }
+            }
 
             worldRenderer.renderLevel(
                 ieGR.ip_getResourcePool(),
@@ -509,20 +491,6 @@ public class MyGameRenderer {
             false
         );
 
-        restoreDebugCounter++;
-        if (restoreDebugCounter % 60 == 1) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtl RestoreDebug").info(
-                "[ImmPtl RestoreDebug] restored outer dim={} mainCamId={} mainCamPos={} cameraStatePos={} modelViewM30={} modelViewM31={} modelViewM32={}",
-                oldWorld.dimension().identifier(),
-                System.identityHashCode(oldCamera),
-                oldCamera.position(),
-                outerCameraState.pos,
-                oldModelViewMatrix.m30(),
-                oldModelViewMatrix.m31(),
-                oldModelViewMatrix.m32()
-            );
-        }
-        
         ((IEWorldRenderer) worldRenderer).portal_setFrustum(oldFrustum);
 
         IrisInterface.invoker.setPipeline(worldRenderer, irisPipeline);

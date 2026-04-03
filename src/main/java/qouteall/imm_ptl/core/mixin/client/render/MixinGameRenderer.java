@@ -110,6 +110,37 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         IPCGlobal.renderer.prepareRendering();
     }
     
+    // MC 26.1: After extractLevel() populates the current LevelRenderer's own
+    // LevelRenderState, sync critical data into gameRenderState.levelRenderState.
+    // Secondary renderers (from IP's dimension system) have separate LevelRenderState
+    // objects, but GameRenderer.renderLevel() reads from gameRenderState.levelRenderState.
+    @Inject(
+        method = "extract",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;extractLevel(Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/client/Camera;F)V",
+            shift = At.Shift.AFTER
+        )
+    )
+    private void onAfterExtractLevel(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
+        var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
+        var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
+        if (newLRS != gameLRS) {
+            gameLRS.chunkSectionsToRender = newLRS.chunkSectionsToRender;
+            gameLRS.entityRenderStates.clear();
+            gameLRS.entityRenderStates.addAll(newLRS.entityRenderStates);
+            gameLRS.blockEntityRenderStates.clear();
+            gameLRS.blockEntityRenderStates.addAll(newLRS.blockEntityRenderStates);
+            gameLRS.haveGlowingEntities = newLRS.haveGlowingEntities;
+            gameLRS.blockOutlineRenderState = newLRS.blockOutlineRenderState;
+            gameLRS.blockBreakingRenderStates.clear();
+            gameLRS.blockBreakingRenderStates.addAll(newLRS.blockBreakingRenderStates);
+            gameLRS.gameTime = newLRS.gameTime;
+            gameLRS.cloudColor = newLRS.cloudColor;
+            gameLRS.cloudHeight = newLRS.cloudHeight;
+        }
+    }
+
     //after rendering world (not triggered when rendering portal)
     @Inject(
         method = "render",
@@ -174,20 +205,6 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         var cameraState = minecraft.gameRenderer.getGameRenderState()
             .levelRenderState.cameraRenderState;
         Matrix4f modelView = new Matrix4f(cameraState.viewRotationMatrix);
-
-        ip_handDebugCounter++;
-        if (ip_handDebugCounter % 60 == 1) {
-            Camera dispatcherCamera = minecraft.getEntityRenderDispatcher().camera;
-            org.slf4j.LoggerFactory.getLogger("ImmPtl HandDebug").info(
-                "[ImmPtl HandDebug] beforeHand dim={} mainCamPos={} cameraStatePos={} dispatcherCamPos={} dispatcherCamEntity={}",
-                minecraft.level != null ? minecraft.level.dimension().identifier() : null,
-                minecraft.gameRenderer.getMainCamera().position(),
-                cameraState.pos,
-                dispatcherCamera != null ? dispatcherCamera.position() : null,
-                dispatcherCamera != null && dispatcherCamera.entity() != null ? dispatcherCamera.entity().getName().getString() : null
-            );
-        }
-
         IPCGlobal.renderer.onBeforeHandRendering(modelView);
     }
     
@@ -206,8 +223,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     }
     
     private static boolean portal_isRenderingHand = false;
-    private static int ip_handDebugCounter = 0;
-    
+
     @Inject(method = "renderItemInHand", at = @At("HEAD"))
     private void onRenderHandBegins(CallbackInfo ci) {
         portal_isRenderingHand = true;
@@ -365,14 +381,39 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         ip_forceExtractLightmap(partialTick);
         lightmap.render(((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState);
 
+        // MC 26.1: In the new update/extract/render pipeline, update() and extract()
+        // run before render(). Teleportation happens at the HEAD of render(), so the
+        // new LevelRenderer hasn't been updated or had its level extracted yet.
+        // Do it now so the current frame renders the correct dimension's terrain,
+        // entities, and block entities instead of stale data from the old dimension.
+        minecraft.levelRenderer.update(mainCamera);
+        minecraft.levelRenderer.extractLevel(deltaTracker, mainCamera, partialTick);
+
+        // extractLevel() wrote to the new renderer's own LevelRenderState, but
+        // GameRenderer.renderLevel() reads from gameRenderState.levelRenderState
+        // (a different object for secondary renderers). Copy the essential fields.
+        var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
+        var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
+        gameLRS.chunkSectionsToRender = newLRS.chunkSectionsToRender;
+        gameLRS.entityRenderStates.clear();
+        gameLRS.entityRenderStates.addAll(newLRS.entityRenderStates);
+        gameLRS.blockEntityRenderStates.clear();
+        gameLRS.blockEntityRenderStates.addAll(newLRS.blockEntityRenderStates);
+        gameLRS.haveGlowingEntities = newLRS.haveGlowingEntities;
+        gameLRS.blockOutlineRenderState = newLRS.blockOutlineRenderState;
+        gameLRS.blockBreakingRenderStates.clear();
+        gameLRS.blockBreakingRenderStates.addAll(newLRS.blockBreakingRenderStates);
+        gameLRS.gameTime = newLRS.gameTime;
+        gameLRS.cloudColor = newLRS.cloudColor;
+        gameLRS.cloudHeight = newLRS.cloudHeight;
+
         minecraft.getEntityRenderDispatcher().prepare(mainCamera, minecraft.crosshairPickEntity);
         minecraft.getBlockEntityRenderDispatcher().prepare(mainCamera.position());
 
-        org.slf4j.LoggerFactory.getLogger("ImmPtl TeleportDebug").info(
-            "[ImmPtl TeleportDebug] post-teleport dim={} mainCamPos={} cameraStatePos={}",
+        org.slf4j.LoggerFactory.getLogger("ImmPtl").debug(
+            "post-teleport dim={} camPos={}",
             minecraft.level.dimension().identifier(),
-            mainCamera.position(),
-            ((GameRenderer) (Object) this).getGameRenderState().levelRenderState.cameraRenderState.pos
+            mainCamera.position()
         );
 
         itemInHandRenderer.tick();

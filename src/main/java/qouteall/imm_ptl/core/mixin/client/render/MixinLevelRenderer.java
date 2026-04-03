@@ -132,12 +132,9 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
     // Force graph invalidation when visible sections is too low — this happens when
     // the initial BFS ran before chunk data arrived, so empty sections weren't known.
     // Re-running the BFS after chunks arrive allows proper propagation.
-    private static int debugFrameCounter = 0;
     private int ip_lowVisibleSectionsCounter = 0;
     @Inject(method = "cullTerrain", at = @At("RETURN"))
     private void onCullTerrainEnd_Debug(Camera camera, Frustum frustum, boolean spectator, CallbackInfo ci) {
-        debugFrameCounter++;
-
         // If visible sections is suspiciously low, force graph rebuild
         // Expected: viewDist=16 -> ~1000+ sections. Having <50 means BFS is stuck.
         int expectedMinSections = Math.max(50, viewArea.getViewDistance() * 4);
@@ -147,26 +144,9 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
             if (ip_lowVisibleSectionsCounter == 20 || ip_lowVisibleSectionsCounter == 60
                 || ip_lowVisibleSectionsCounter == 120 || ip_lowVisibleSectionsCounter % 300 == 0) {
                 sectionOcclusionGraph.invalidate();
-                org.slf4j.LoggerFactory.getLogger("ImmPtlLevelRenderer").info(
-                    "[ImmPtl RenderDebug] Forced graph invalidation: visibleSections={} (expected>{})",
-                    visibleSections.size(), expectedMinSections
-                );
             }
         } else {
             ip_lowVisibleSectionsCounter = 0;
-        }
-
-        if (debugFrameCounter % 60 == 0) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtlLevelRenderer").info(
-                "[ImmPtl RenderDebug] visibleSections={} viewArea={} viewDist={} cameraSectionPos={}",
-                visibleSections.size(),
-                viewArea.getClass().getSimpleName(),
-                viewArea.getViewDistance(),
-                viewArea.getCameraSectionPos()
-            );
-            if (viewArea instanceof ImmPtlViewArea) {
-                ImmPtlViewArea.logDebugStats();
-            }
         }
     }
 
@@ -327,37 +307,6 @@ public abstract class MixinLevelRenderer implements IEWorldRenderer {
         return value;
     }
 
-    // Debug logging for section becoming non-empty
-    private static int debugNonEmptyCount = 0;
-    private static int debugNonEmptyFoundSection = 0;
-    private static int debugNonEmptyNullSection = 0;
-    @Inject(method = "onSectionBecomingNonEmpty", at = @At("HEAD"))
-    private void onSectionBecomingNonEmpty_Debug(long sectionNode, CallbackInfo ci) {
-        debugNonEmptyCount++;
-        boolean foundSection = false;
-        if (viewArea instanceof ImmPtlViewArea immPtlVA) {
-            int sx = net.minecraft.core.SectionPos.x(sectionNode);
-            int sy = net.minecraft.core.SectionPos.y(sectionNode);
-            int sz = net.minecraft.core.SectionPos.z(sectionNode);
-            foundSection = immPtlVA.rawGet(sx, sy, sz) != null;
-        }
-        if (foundSection) {
-            debugNonEmptyFoundSection++;
-        } else {
-            debugNonEmptyNullSection++;
-        }
-        if (debugNonEmptyCount <= 10 || debugNonEmptyCount % 50 == 0) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtlLevelRenderer").info(
-                "[ImmPtl RenderDebug] onSectionBecomingNonEmpty sectionNode={} pos=[{},{},{}] foundSection={} totalCalls={} found={} null={}",
-                sectionNode,
-                net.minecraft.core.SectionPos.x(sectionNode),
-                net.minecraft.core.SectionPos.y(sectionNode),
-                net.minecraft.core.SectionPos.z(sectionNode),
-                foundSection,
-                debugNonEmptyCount, debugNonEmptyFoundSection, debugNonEmptyNullSection
-            );
-        }
-    }
 
     /**
      * when rendering portal, it won't call {@link ViewArea#repositionCamera(double, double)}

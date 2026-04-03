@@ -2,7 +2,7 @@
 # Pull crash logs and latest log from CurseForge instance into working directory
 set -e
 
-INSTANCE_DIR="$HOME/Documents/curseforge/Instances/ImmersivePortals261"
+INSTANCE_DIR="$HOME/Documents/curseforge/minecraft/Instances/ImmersivePortals261"
 DEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/instance_logs"
 
 mkdir -p "$DEST_DIR"

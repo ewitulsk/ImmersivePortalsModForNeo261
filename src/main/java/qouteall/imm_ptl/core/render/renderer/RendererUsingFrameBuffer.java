@@ -22,21 +22,16 @@ import java.util.List;
 
 public class RendererUsingFrameBuffer extends PortalRenderer {
     SecondaryFrameBuffer secondaryFrameBuffer = new SecondaryFrameBuffer();
-    private static int debugPortalRenderCount = 0;
-    
     @Override
     public void onBeforeTranslucentRendering(Matrix4f modelView) {
-        // MC 26.1: the old pre-translucent hook no longer fires reliably.
     }
-    
+
     @Override
     public void onAfterTranslucentRendering(Matrix4f modelView) {
-    
     }
-    
+
     @Override
     public void onHandRenderingEnded() {
-    
     }
 
     @Override
@@ -44,16 +39,6 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
         if (PortalRendering.isRendering()) {
             return;
         }
-
-        debugPortalRenderCount++;
-        if (debugPortalRenderCount % 60 == 1) {
-            org.slf4j.LoggerFactory.getLogger("ImmPtlFrameBuffer").info(
-                "[ImmPtl FrameBufferDebug] onBeforeHandRendering frame={} dim={}",
-                debugPortalRenderCount,
-                client().level != null ? client().level.dimension().identifier() : "null"
-            );
-        }
-
         renderPortals(modelView);
     }
     
@@ -74,6 +59,8 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
 //        ((IEFrameBuffer) client().getMainRenderTarget()).setIsStencilBufferEnabledAndReload(false);
     }
     
+    private static int diagCounter = 0;
+
     protected void doRenderPortal(
         Portal portal,
         Matrix4f modelView
@@ -82,35 +69,42 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
             //only support one-layer portal
             return;
         }
-        
+
         if (!testShouldRenderPortal(portal, modelView)) {
             return;
         }
 
-        org.slf4j.LoggerFactory.getLogger("ImmPtlFrameBuffer").info(
-            "[ImmPtl FrameBufferDebug] doRenderPortal {} dest={}",
-            portal, portal.getDestDim().identifier()
-        );
-        
         PortalRendering.pushPortalLayer(portal);
-        
+
         RenderTarget oldFrameBuffer = client().getMainRenderTarget();
-        
+
         ((IEMinecraftClient) client()).ip_setFrameBuffer(secondaryFrameBuffer.fb);
 
-        GL11.glClearColor(1, 0, 1, 1);
-        GL11.glClearDepth(1);
-        GlStateManager._clear(
-            GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT
-        );
-        GL11.glDisable(GL11.GL_STENCIL_TEST);
-        
+        // Verify the redirect worked
+        boolean redirectOk = (client().getMainRenderTarget() == secondaryFrameBuffer.fb);
+        boolean sameTarget = (oldFrameBuffer == secondaryFrameBuffer.fb);
+
+        // MC 26.1: The GL clear below is a no-op for the frame graph (frame graph
+        // manages its own clears via CommandEncoder). Remove the stale GL calls.
+
         renderPortalContent(portal);
-        
+
         ((IEMinecraftClient) client()).ip_setFrameBuffer(oldFrameBuffer);
-        
+
         PortalRendering.popPortalLayer();
-        
+
+        diagCounter++;
+        if (diagCounter % 60 == 1) {
+            org.slf4j.LoggerFactory.getLogger("ImmPtl").info(
+                "[DIAG] redirectOk={} sameTarget={} oldFb={}x{} secFb={}x{} secColor={} secDepth={}",
+                redirectOk, sameTarget,
+                oldFrameBuffer.width, oldFrameBuffer.height,
+                secondaryFrameBuffer.fb.width, secondaryFrameBuffer.fb.height,
+                secondaryFrameBuffer.fb.getColorTextureView() != null,
+                secondaryFrameBuffer.fb.getDepthTextureView() != null
+            );
+        }
+
         CHelper.enableDepthClamp();
         renderSecondBufferIntoMainBuffer(portal, modelView);
         CHelper.disableDepthClamp();
