@@ -406,6 +406,14 @@ public class MyGameRenderer {
                 net.minecraft.client.renderer.fog.FogRenderer.FogMode.WORLD
             );
 
+            // Re-render the destination lightmap immediately before terrain rendering.
+            // The lightmap was extracted earlier with correct dimension values, but
+            // rendering it here ensures the GPU texture is up-to-date when terrain
+            // shaders sample it via Sampler2.
+            var lmRenderState = client().gameRenderer.getGameRenderState().lightmapRenderState;
+            lmRenderState.needsUpdate = true;
+            ((IEGameRenderer) client().gameRenderer).ip_getLightmapTextureManager().render(lmRenderState);
+
             var chunkSections = portalLevelRenderState.chunkSectionsToRender;
 
             worldRenderer.renderLevel(
