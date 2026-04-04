@@ -471,8 +471,12 @@ public class MyGameRenderer {
         RenderSystem.getModelViewStack().clear();
         RenderSystem.getModelViewMatrix().set(oldModelViewMatrix);
 
-        var outerCameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
-        ieGameRenderer.ip_getFogRenderer().updateBuffer(outerCameraState.fogData);
+        // Restore the system-level fog reference for subsequent draws (hand, composite).
+        // Do NOT call updateBuffer() here — the fog ring buffer still holds the portal
+        // world's fog data that the GPU is reading for the portal terrain draw calls.
+        // Overwriting it would race with the GPU and cause missing fog in the portal view.
+        // Nothing after this point needs the terrain fog buffer (hand uses FogMode.NONE,
+        // composite doesn't use fog uniforms). The next frame's extract() writes fresh fog.
         if (oldShaderFog != null) {
             RenderSystem.setShaderFog(oldShaderFog);
         }
