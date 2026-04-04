@@ -46,7 +46,6 @@ import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.q_misc_util.my_util.LimitedLogger;
-import qouteall.q_misc_util.my_util.Plane;
 
 import java.util.Stack;
 import java.util.function.Consumer;
@@ -343,25 +342,9 @@ public class MyGameRenderer {
                 cameraState.fogData
             );
 
-            // Apply oblique near-plane clipping so geometry behind the portal
-            // surface on the destination side is not rendered. This replaces the
-            // old gl_ClipDistance[0] shader injection that doesn't work with MC 26.1's
-            // pipeline-based shaders.
-            if (PortalRendering.isRendering()) {
-                Plane clippingPlane = PortalRendering.getActiveClippingPlane();
-                if (clippingPlane != null) {
-                    applyObliqueNearPlane(
-                        cameraState.projectionMatrix,
-                        cameraState.viewRotationMatrix,
-                        clippingPlane,
-                        thisTickCameraPos
-                    );
-                }
-            }
-
             // Rebuild cull frustum at portal destination with the transformed view rotation
             org.joml.Matrix4f viewRotMatrix = new org.joml.Matrix4f(cameraState.viewRotationMatrix);
-            newCamera.prepareCullFrustum(viewRotMatrix, new org.joml.Matrix4f(cameraState.projectionMatrix), thisTickCameraPos);
+            newCamera.prepareCullFrustum(viewRotMatrix, new org.joml.Matrix4f(savedProjection), thisTickCameraPos);
         }
 
         // Cull terrain for the portal world (populates visibleSections via sectionOcclusionGraph)
@@ -531,74 +514,6 @@ public class MyGameRenderer {
         // In MC 26.1, Lighting is no longer static. It's an instance class
         // with updateLevel(CardinalLighting.Type) method.
         // The level lighting setup is handled by the render loop automatically.
-    }
-
-    /**
-     * Applies oblique near-plane clipping to the projection matrix.
-     * This modifies the projection's near plane to coincide with the portal
-     * surface on the destination side, automatically clipping all geometry
-     * behind the portal. Based on Eric Lengyel's technique.
-     *
-     * @param projection    The projection matrix to modify (modified in place)
-     * @param viewRotation  The view rotation matrix (camera orientation)
-     * @param clippingPlane The portal surface plane (position + normal pointing toward camera)
-     * @param cameraPos     The portal camera position
-     */
-    private static void applyObliqueNearPlane(
-        org.joml.Matrix4f projection,
-        org.joml.Matrix4f viewRotation,
-        Plane clippingPlane,
-        Vec3 cameraPos
-    ) {
-        // Compute clip plane in camera/view space.
-        // The plane normal points toward the camera (non-clipped side).
-        Vec3 planeNormal = clippingPlane.normal();
-        Vec3 planePoint = clippingPlane.pos().subtract(cameraPos);
-
-        // Transform plane normal and point into view space using the view rotation
-        org.joml.Vector4f clipPlaneView = new org.joml.Vector4f(
-            (float) planeNormal.x, (float) planeNormal.y, (float) planeNormal.z, 0
-        );
-        // viewRotation transforms from world to view space for normals
-        org.joml.Matrix4f viewRotTransposeInv = new org.joml.Matrix4f(viewRotation)
-            .invert().transpose();
-        viewRotTransposeInv.transform(clipPlaneView);
-
-        // Compute plane distance in view space
-        org.joml.Vector4f planePointView = new org.joml.Vector4f(
-            (float) planePoint.x, (float) planePoint.y, (float) planePoint.z, 1
-        );
-        viewRotation.transform(planePointView);
-        float d = -(clipPlaneView.x * planePointView.x +
-                     clipPlaneView.y * planePointView.y +
-                     clipPlaneView.z * planePointView.z);
-
-        org.joml.Vector4f clipPlane = new org.joml.Vector4f(
-            clipPlaneView.x, clipPlaneView.y, clipPlaneView.z, d
-        );
-
-        // Lengyel's oblique near-plane projection:
-        // q = P^{-1} * (sign(C.x), sign(C.y), 1, 1)
-        org.joml.Matrix4f invProj = new org.joml.Matrix4f(projection).invert();
-        org.joml.Vector4f q = new org.joml.Vector4f(
-            Math.signum(clipPlane.x),
-            Math.signum(clipPlane.y),
-            1.0f,
-            1.0f
-        );
-        invProj.transform(q);
-
-        float scale = 2.0f / clipPlane.dot(q);
-        if (Float.isInfinite(scale) || Float.isNaN(scale)) {
-            return; // Degenerate case, skip
-        }
-
-        // Replace the third row of the projection matrix
-        // In JOML column-major: row 2 = m02, m12, m22, m32
-        projection.m02(clipPlane.x * scale);
-        projection.m12(clipPlane.y * scale);
-        projection.m22(clipPlane.z * scale + 1.0f);
-        projection.m32(clipPlane.w * scale);
     }
 
 }

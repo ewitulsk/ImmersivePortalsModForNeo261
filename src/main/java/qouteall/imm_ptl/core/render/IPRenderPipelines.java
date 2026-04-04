@@ -79,11 +79,34 @@ public class IPRenderPipelines {
         .build();
 
     /**
-     * RenderType for portal area mesh rendering.
+     * Pipeline for portal area rendering with depth test but NO depth write.
+     * Used by the occlusion query so it tests visibility against terrain depth
+     * without contaminating the depth buffer (which would prevent the composite's
+     * depth test from working against blocks placed in front of the portal).
+     */
+    public static final RenderPipeline PORTAL_AREA_DEPTH_TEST_ONLY = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+        .withLocation("immersive_portals/pipeline/portal_area_depth_test_only")
+        .withVertexShader("core/position_color")
+        .withFragmentShader("core/position_color")
+        .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES)
+        .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
+        .withCull(true)
+        .build();
+
+    /**
+     * RenderType for portal area mesh rendering (with depth write).
      */
     public static final RenderType PORTAL_AREA_RENDER_TYPE = RenderType.create(
         "imm_ptl_portal_area",
         RenderSetup.builder(PORTAL_AREA).createRenderSetup()
+    );
+
+    /**
+     * RenderType for portal visibility testing — depth test only, no depth write.
+     */
+    public static final RenderType PORTAL_AREA_QUERY_RENDER_TYPE = RenderType.create(
+        "imm_ptl_portal_area_query",
+        RenderSetup.builder(PORTAL_AREA_DEPTH_TEST_ONLY).createRenderSetup()
     );
 
     /**

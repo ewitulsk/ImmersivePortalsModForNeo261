@@ -88,7 +88,8 @@ public class ViewAreaRenderer {
             fogColor,
             portal,
             CHelper.getCurrentCameraPos(),
-            RenderStates.getPartialTick()
+            RenderStates.getPartialTick(),
+            doModifyDepth
         );
 
         GlStateManager._enableCull();
@@ -110,7 +111,8 @@ public class ViewAreaRenderer {
 
     public static void buildPortalViewAreaTrianglesBuffer(
         Vec3 fogColor, Portal portal,
-        Vec3 cameraPos, float partialTick
+        Vec3 cameraPos, float partialTick,
+        boolean writeDepth
     ) {
         Tesselator tessellator = Tesselator.getInstance();
         BufferBuilder bufferBuilder = tessellator
@@ -134,7 +136,15 @@ public class ViewAreaRenderer {
 
         MeshData meshData = bufferBuilder.build();
         if (meshData != null) {
-            IPRenderPipelines.PORTAL_AREA_RENDER_TYPE.draw(meshData);
+            // Use the query render type (depth test only, no depth write) when
+            // not modifying depth. This prevents the occlusion query from
+            // writing portal mesh depth into the buffer, which would stop the
+            // composite's depth test from working against blocks in front.
+            if (writeDepth) {
+                IPRenderPipelines.PORTAL_AREA_RENDER_TYPE.draw(meshData);
+            } else {
+                IPRenderPipelines.PORTAL_AREA_QUERY_RENDER_TYPE.draw(meshData);
+            }
         }
     }
 

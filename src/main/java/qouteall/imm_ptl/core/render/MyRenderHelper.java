@@ -69,13 +69,7 @@ public class MyRenderHelper {
         Matrix4f modelViewMatrix,
         Matrix4f projectionMatrix
     ) {
-        RenderTarget mainTarget = net.minecraft.client.Minecraft.getInstance().getMainRenderTarget();
-
-        if (
-            textureProvider.getColorTextureView() == null ||
-            mainTarget.getColorTextureView() == null ||
-            mainTarget.getDepthTextureView() == null
-        ) {
+        if (textureProvider.getColorTextureView() == null) {
             return;
         }
 
@@ -84,37 +78,60 @@ public class MyRenderHelper {
             return;
         }
 
-        var cameraState = client().gameRenderer.getGameRenderState().levelRenderState.cameraRenderState;
-        Matrix4f currentModelView = new Matrix4f(modelViewMatrix);
+        // Set the model-view matrix into RenderSystem so the RenderType.draw()
+        // path picks it up via RenderSystem.getModelViewMatrix().
+        RenderSystem.getModelViewMatrix().set(modelViewMatrix);
+
+        var pipeline = IPRenderPipelines.PORTAL_AREA_TEXTURED;
+
+        // Resolve render targets exactly as RenderType.draw() does —
+        // check outputColorTextureOverride/outputDepthTextureOverride first,
+        // then fall back to the main render target. This ensures depth testing
+        // uses the same depth buffer the frame graph wrote terrain depth into.
+        com.mojang.blaze3d.pipeline.RenderTarget renderTarget =
+            net.minecraft.client.Minecraft.getInstance().getMainRenderTarget();
+        com.mojang.blaze3d.textures.GpuTextureView colorTexture =
+            RenderSystem.outputColorTextureOverride != null
+                ? RenderSystem.outputColorTextureOverride
+                : renderTarget.getColorTextureView();
+        com.mojang.blaze3d.textures.GpuTextureView depthTexture =
+            renderTarget.useDepth
+                ? (RenderSystem.outputDepthTextureOverride != null
+                    ? RenderSystem.outputDepthTextureOverride
+                    : renderTarget.getDepthTextureView())
+                : null;
+
         var dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(
-            currentModelView,
+            RenderSystem.getModelViewMatrix(),
             new Vector4f(1.0F, 1.0F, 1.0F, 1.0F),
             new Vector3f(),
             new Matrix4f()
         );
 
-        var vertexBuffer = IPRenderPipelines.PORTAL_AREA_TEXTURED.getVertexFormat()
-            .uploadImmediateVertexBuffer(meshData.vertexBuffer());
+        try (meshData) {
+            var vertexBuffer = pipeline.getVertexFormat()
+                .uploadImmediateVertexBuffer(meshData.vertexBuffer());
 
-        try (meshData; RenderPass renderPass = RenderSystem.getDevice()
-            .createCommandEncoder()
-            .createRenderPass(
-                () -> "Immersive Portals portal composite",
-                mainTarget.getColorTextureView(),
-                OptionalInt.empty(),
-                mainTarget.getDepthTextureView(),
-                OptionalDouble.empty()
-            )) {
-            renderPass.setPipeline(IPRenderPipelines.PORTAL_AREA_TEXTURED);
-            RenderSystem.bindDefaultUniforms(renderPass);
-            renderPass.setUniform("DynamicTransforms", dynamicTransforms);
-            renderPass.bindTexture(
-                "Sampler0",
-                textureProvider.getColorTextureView(),
-                RenderSystem.getSamplerCache().getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR)
-            );
-            renderPass.setVertexBuffer(0, vertexBuffer);
-            renderPass.draw(0, meshData.drawState().vertexCount());
+            try (RenderPass renderPass = RenderSystem.getDevice()
+                .createCommandEncoder()
+                .createRenderPass(
+                    () -> "Immersive Portals portal composite",
+                    colorTexture,
+                    OptionalInt.empty(),
+                    depthTexture,
+                    OptionalDouble.empty()
+                )) {
+                renderPass.setPipeline(pipeline);
+                RenderSystem.bindDefaultUniforms(renderPass);
+                renderPass.setUniform("DynamicTransforms", dynamicTransforms);
+                renderPass.bindTexture(
+                    "Sampler0",
+                    textureProvider.getColorTextureView(),
+                    RenderSystem.getSamplerCache().getClampToEdge(com.mojang.blaze3d.textures.FilterMode.LINEAR)
+                );
+                renderPass.setVertexBuffer(0, vertexBuffer);
+                renderPass.draw(0, meshData.drawState().vertexCount());
+            }
         }
     }
 
@@ -126,13 +143,7 @@ public class MyRenderHelper {
         );
 
         Vec3 cameraPos = CHelper.getCurrentCameraPos();
-        // Offset the mesh slightly behind the portal surface (away from the
-        // camera) to prevent z-fighting with the obsidian portal frame blocks.
-        // The portal's content direction points from the portal toward the
-        // destination; its negation points toward the camera from the portal.
-        Vec3 normal = portal.getNormal();
-        Vec3 depthOffset = normal.scale(-0.005); // push slightly away from camera
-        Vec3 originRelativeToCamera = portal.getOriginPos().add(depthOffset).subtract(cameraPos);
+        Vec3 originRelativeToCamera = portal.getOriginPos().subtract(cameraPos);
 
         TriangleConsumer triangleConsumer = (p0x, p0y, p0z, p1x, p1y, p1z, p2x, p2y, p2z) -> {
             bufferBuilder.addVertex((float) p0x, (float) p0y, (float) p0z);
