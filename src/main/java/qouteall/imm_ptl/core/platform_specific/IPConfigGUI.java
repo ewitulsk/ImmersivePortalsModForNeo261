@@ -1,11 +1,8 @@
 package qouteall.imm_ptl.core.platform_specific;
 
-import me.shedaniel.autoconfig.AutoConfig;
-import net.minecraft.client.gui.screens.Screen;
-
-//@OnlyIn(Dist.CLIENT)
+/**
+ * Config GUI is now handled by NeoForge's built-in config screen from the Mods menu.
+ * This class is kept as an empty placeholder.
+ */
 public class IPConfigGUI {
-    public static Screen createClothConfigScreen(Screen parent) {
-        return AutoConfig.getConfigScreen(IPConfig.class, parent).get();
-    }
 }

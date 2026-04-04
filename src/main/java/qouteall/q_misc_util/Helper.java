@@ -14,7 +14,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Tuple;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -199,7 +199,7 @@ public class Helper {
         return Direction.get(
             Direction.AxisDirection.POSITIVE,
             axis
-        ).getNormal();
+        ).getUnitVec3i();
     }
     
     public static int getCoordinate(Vec3i v, Direction.Axis axis) {
@@ -386,7 +386,7 @@ public class Helper {
     
     public static AABB getBoxSurfaceInversed(AABB box, Direction direction) {
         double size = getCoordinate(getBoxSize(box), direction.getAxis());
-        Vec3 shrinkVec = Vec3.atLowerCornerOf(direction.getNormal()).scale(size);
+        Vec3 shrinkVec = Vec3.atLowerCornerOf(direction.getUnitVec3i()).scale(size);
         return box.contract(shrinkVec.x, shrinkVec.y, shrinkVec.z);
     }
     
@@ -481,23 +481,23 @@ public class Helper {
         return x1 * y2 - x2 * y1;
     }
     
-    public static ResourceKey<Level> dimIdToKey(ResourceLocation identifier) {
+    public static ResourceKey<Level> dimIdToKey(Identifier identifier) {
         return ResourceKey.create(Registries.DIMENSION, identifier);
     }
     
     public static ResourceKey<Level> dimIdToKey(String str) {
-        return dimIdToKey(McHelper.newResourceLocation(str));
+        return dimIdToKey(McHelper.newIdentifier(str));
     }
     
     public static void putWorldId(CompoundTag tag, String tagName, ResourceKey<Level> dim) {
-        tag.putString(tagName, dim.location().toString());
+        tag.putString(tagName, dim.identifier().toString());
     }
     
     public static ResourceKey<Level> getWorldId(CompoundTag tag, String tagName) {
         Tag term = tag.get(tagName);
         
         if (term instanceof StringTag) {
-            String id = ((StringTag) term).getAsString();
+            String id = ((StringTag) term).value();
             return dimIdToKey(id);
         }
         
@@ -611,9 +611,9 @@ public class Helper {
     
     public static Vec3 getVec3d(CompoundTag compoundTag, String name) {
         return new Vec3(
-            compoundTag.getDouble(name + "X"),
-            compoundTag.getDouble(name + "Y"),
-            compoundTag.getDouble(name + "Z")
+            compoundTag.getDoubleOr(name + "X", 0.0),
+            compoundTag.getDoubleOr(name + "Y", 0.0),
+            compoundTag.getDoubleOr(name + "Z", 0.0)
         );
     }
     
@@ -635,9 +635,9 @@ public class Helper {
     
     public static BlockPos getVec3i(CompoundTag compoundTag, String name) {
         return new BlockPos(
-            compoundTag.getInt(name + "X"),
-            compoundTag.getInt(name + "Y"),
-            compoundTag.getInt(name + "Z")
+            compoundTag.getIntOr(name + "X", 0),
+            compoundTag.getIntOr(name + "Y", 0),
+            compoundTag.getIntOr(name + "Z", 0)
         );
     }
     
@@ -654,10 +654,10 @@ public class Helper {
     public static DQuaternion getQuaternion(CompoundTag compoundTag, String name) {
         if (compoundTag.contains(name + "X")) {
             return new DQuaternion(
-                compoundTag.getDouble(name + "X"),
-                compoundTag.getDouble(name + "Y"),
-                compoundTag.getDouble(name + "Z"),
-                compoundTag.getDouble(name + "W")
+                compoundTag.getDoubleOr(name + "X", 0.0),
+                compoundTag.getDoubleOr(name + "Y", 0.0),
+                compoundTag.getDoubleOr(name + "Z", 0.0),
+                compoundTag.getDoubleOr(name + "W", 0.0)
             );
         }
         else {
@@ -666,7 +666,7 @@ public class Helper {
     }
     
     public static ListTag getCompoundList(CompoundTag tag, String name) {
-        return tag.getList(name, 10);
+        return tag.getListOrEmpty(name);
     }
     
     /**
@@ -907,7 +907,7 @@ public class Helper {
             return null;
         }
         
-        return new UUID(tag.getLong(key1), tag.getLong(key + "Least"));
+        return new UUID(tag.getLongOr(key1, 0L), tag.getLongOr(key + "Least", 0L));
     }
     
     public static Vec3 getFlippedVec(Vec3 vec, Vec3 flippingAxis) {
@@ -919,6 +919,21 @@ public class Helper {
         return direction.scale(vec.dot(direction));
     }
     
+    /**
+     * Get the nearest direction from double coordinates.
+     * Replacement for the removed Direction.getNearest(double, double, double).
+     */
+    @org.jetbrains.annotations.NotNull
+    public static Direction getDirectionFromDoubles(double x, double y, double z, @org.jetbrains.annotations.NotNull Direction fallback) {
+        Direction dir = Direction.getNearest(
+            (int) Math.round(x * 100),
+            (int) Math.round(y * 100),
+            (int) Math.round(z * 100),
+            fallback
+        );
+        return dir != null ? dir : fallback;
+    }
+
     /**
      * @param vec  The {@link Vec3} to get the {@link Direction} of.
      * @param axis The {@link Direction.Axis} of directions to exclude.
@@ -1444,11 +1459,11 @@ public class Helper {
     
     public static @Nullable Vec3 vec3FromListTag(Tag tag) {
         if (tag instanceof ListTag listTag) {
-            if (listTag.getElementType() == Tag.TAG_DOUBLE && listTag.size() == 3) {
+            if (listTag.size() == 3) {
                 return new Vec3(
-                    listTag.getDouble(0),
-                    listTag.getDouble(1),
-                    listTag.getDouble(2)
+                    listTag.getDoubleOr(0, 0.0),
+                    listTag.getDoubleOr(1, 0.0),
+                    listTag.getDoubleOr(2, 0.0)
                 );
             }
         }

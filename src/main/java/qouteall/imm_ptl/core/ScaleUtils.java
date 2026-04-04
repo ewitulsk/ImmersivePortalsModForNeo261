@@ -1,7 +1,7 @@
 package qouteall.imm_ptl.core;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -17,8 +17,8 @@ public class ScaleUtils {
     /**
      * It's the id of attribute modifier of scale.
      */
-    public static final ResourceLocation IPORTAL_SCALING =
-        ResourceLocation.fromNamespaceAndPath("iportal", "scaling");
+    public static final Identifier IPORTAL_SCALING =
+        Identifier.fromNamespaceAndPath("iportal", "scaling");
 
     // @Nick1st moved to Client class
 //    @Environment(EnvType.CLIENT)
@@ -146,16 +146,18 @@ public class ScaleUtils {
         double oldScale = ScaleUtils.getIPortalScaling(entity);
         double newScale = transformScale(portal, oldScale);
         
-        if (!entity.level().isClientSide && isScaleIllegal(newScale)) {
+        if (!entity.level().isClientSide() && isScaleIllegal(newScale)) {
             newScale = 1;
-            entity.sendSystemMessage(
-                Component.literal("Scale out of range")
-            );
+            if (entity instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+                serverPlayer.sendSystemMessage(
+                    Component.literal("Scale out of range")
+                );
+            }
         }
         
         ScaleUtils.setIPortalScaling(entity, newScale);
         
-        if (!entity.level().isClientSide) {
+        if (!entity.level().isClientSide()) {
             McHelper.setEyePos(entity, eyePos, lastTickEyePos);
             McHelper.updateBoundingBox(entity);
         }

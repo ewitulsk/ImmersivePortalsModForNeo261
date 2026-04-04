@@ -16,7 +16,6 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -24,6 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import qouteall.imm_ptl.core.IPCGlobal;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -75,6 +75,21 @@ public class PortalWandItem extends Item {
         NeoForge.EVENT_BUS.addListener(ClientCleanupEvent.class, e -> ClientPortalWandPortalCreation.reset());
         NeoForge.EVENT_BUS.addListener(ClientCleanupEvent.class, e -> ClientPortalWandPortalDrag.reset());
         NeoForge.EVENT_BUS.addListener(ClientCleanupEvent.class, e -> ClientPortalWandPortalCopy.reset());
+
+        NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.AfterOpaqueFeatures.class, event -> {
+            LocalPlayer player = Minecraft.getInstance().player;
+            if (player == null) return;
+            ItemStack itemStack = player.getMainHandItem();
+            if (itemStack.getItem() != instance) return;
+            net.minecraft.client.Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+            double camX = camera.position().x;
+            double camY = camera.position().y;
+            double camZ = camera.position().z;
+            MultiBufferSource.BufferSource bufferSource =
+                Minecraft.getInstance().renderBuffers().bufferSource();
+            clientRender(player, itemStack, event.getPoseStack(), bufferSource, camX, camY, camZ);
+            bufferSource.endBatch();
+        });
     }
     
     public static void addIntoCreativeTag(CreativeModeTab.Output entries) {
@@ -99,7 +114,7 @@ public class PortalWandItem extends Item {
         public static final Mode FALLBACK = CREATE_PORTAL;
 
         public static Mode fromTag(CompoundTag tag) {
-            String mode = tag.getString("mode");
+            String mode = tag.getStringOr("mode", "");
 
             return fromStr(mode);
         }
@@ -174,26 +189,26 @@ public class PortalWandItem extends Item {
 //    }
     
     @Override
-    public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
+    public InteractionResult use(Level world, Player player, InteractionHand hand) {
         ItemStack itemStack = player.getItemInHand(hand);
         Mode mode = itemStack.getOrDefault(COMPONENT_TYPE, Mode.FALLBACK);
-        
+
         if (player.isShiftKeyDown()) {
             if (!world.isClientSide()) {
                 if (!PortalWandInteraction.isDragging(((ServerPlayer) player))) {
                     Mode nextMode = mode.next();
                     itemStack.set(COMPONENT_TYPE, nextMode);
-                    return new InteractionResultHolder<>(InteractionResult.SUCCESS, itemStack);
+                    return InteractionResult.SUCCESS;
                 }
             }
         }
-        
+
         if (!player.isShiftKeyDown()) {
             if (world.isClientSide()) {
                 onUseClient(mode);
             }
         }
-        
+
         return super.use(world, player, hand);
     }
     
@@ -216,16 +231,17 @@ public class PortalWandItem extends Item {
     @Override
     public void appendHoverText(
         ItemStack stack, Item.TooltipContext tooltipContext,
-        List<Component> tooltip, TooltipFlag tooltipFlag
+        net.minecraft.world.item.component.TooltipDisplay tooltipDisplay,
+        java.util.function.Consumer<Component> tooltip, TooltipFlag tooltipFlag
     ) {
-        super.appendHoverText(stack, tooltipContext, tooltip, tooltipFlag);
-        
-        tooltip.add(Component.translatable(
+        super.appendHoverText(stack, tooltipContext, tooltipDisplay, tooltip, tooltipFlag);
+
+        tooltip.accept(Component.translatable(
             "imm_ptl.wand.item_desc_1",
             Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage(),
             Minecraft.getInstance().options.keyUse.getTranslatedKeyMessage()
         ));
-        tooltip.add(Component.translatable(
+        tooltip.accept(Component.translatable(
             "imm_ptl.wand.item_desc_2",
             Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage(),
             Minecraft.getInstance().options.keyAttack.getTranslatedKeyMessage()

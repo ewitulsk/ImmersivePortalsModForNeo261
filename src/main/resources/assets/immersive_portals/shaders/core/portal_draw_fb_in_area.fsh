@@ -1,18 +1,13 @@
-#version 150
+#version 330
 
-uniform sampler2D DiffuseSampler;
+#moj_import <minecraft:dynamictransforms.glsl>
 
-uniform float w;
-uniform float h;
+uniform sampler2D Sampler0;
 
 out vec4 fragColor;
 
 void main() {
-    //screen space from -1 to 1
-    //texture from 0 to 1
-
-    fragColor = texture(DiffuseSampler, vec2(gl_FragCoord.x/w, gl_FragCoord.y/h));
-
-    //vec4 sampled=texture2D(sampler, vec2(gl_FragCoord.x/w, gl_FragCoord.y/h));
-    //gl_FragColor = vec4(1.0,sampled.yz,1.0);
+    vec2 textureSizePx = vec2(textureSize(Sampler0, 0));
+    vec2 screenUv = gl_FragCoord.xy / textureSizePx;
+    fragColor = texture(Sampler0, screenUv) * ColorModulator;
 }

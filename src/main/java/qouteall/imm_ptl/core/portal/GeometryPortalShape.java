@@ -26,21 +26,21 @@ public class GeometryPortalShape {
         
         for (int i = 0; i < triangleNum; i++) {
             mesh.addTriangle(
-                tag.getDouble(i * 6 + 0),
-                tag.getDouble(i * 6 + 1),
-                tag.getDouble(i * 6 + 2),
-                tag.getDouble(i * 6 + 3),
-                tag.getDouble(i * 6 + 4),
-                tag.getDouble(i * 6 + 5)
+                tag.getDoubleOr(i * 6 + 0, 0.0),
+                tag.getDoubleOr(i * 6 + 1, 0.0),
+                tag.getDoubleOr(i * 6 + 2, 0.0),
+                tag.getDoubleOr(i * 6 + 3, 0.0),
+                tag.getDoubleOr(i * 6 + 4, 0.0),
+                tag.getDoubleOr(i * 6 + 5, 0.0)
             );
         }
-        
+
         if (mesh.getStoredTriangleNum() == 0) {
             return null;
         }
         return mesh;
     }
-    
+
     public static @Nullable Mesh2D readOldMeshFromTagNonNormalized(
         ListTag tag, double halfWidth, double halfHeight
     ) {
@@ -49,21 +49,21 @@ public class GeometryPortalShape {
             LOGGER.error("Invalid Portal Shape Data {}", tag);
             return null;
         }
-        
+
         Mesh2D mesh = new Mesh2D();
-        
+
         int triangleNum = size / 6;
-        
+
         triangleNum = Math.min(triangleNum, MAX_TRIANGLE_NUM);
-        
+
         for (int i = 0; i < triangleNum; i++) {
             mesh.addTriangle(
-                tag.getDouble(i * 6 + 0) / halfWidth,
-                tag.getDouble(i * 6 + 1) / halfHeight,
-                tag.getDouble(i * 6 + 2) / halfWidth,
-                tag.getDouble(i * 6 + 3) / halfHeight,
-                tag.getDouble(i * 6 + 4) / halfWidth,
-                tag.getDouble(i * 6 + 5) / halfHeight
+                tag.getDoubleOr(i * 6 + 0, 0.0) / halfWidth,
+                tag.getDoubleOr(i * 6 + 1, 0.0) / halfHeight,
+                tag.getDoubleOr(i * 6 + 2, 0.0) / halfWidth,
+                tag.getDoubleOr(i * 6 + 3, 0.0) / halfHeight,
+                tag.getDoubleOr(i * 6 + 4, 0.0) / halfWidth,
+                tag.getDoubleOr(i * 6 + 5, 0.0) / halfHeight
             );
         }
         

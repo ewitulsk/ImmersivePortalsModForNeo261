@@ -35,33 +35,15 @@ public abstract class MixinRenderTarget implements IEFrameBuffer {
     
     
     @Shadow
-    public abstract void resize(int width, int height, boolean clearError);
+    public abstract void resize(int width, int height);
     
     @Inject(method = "<init>", at = @At("RETURN"))
-    private void onInit(
-        boolean useDepth,
-        CallbackInfo ci
-    ) {
+    private void onInit(CallbackInfo ci) {
         isStencilBufferEnabled = false;
     }
     
-    @ModifyArgs(
-        method = "createBuffers",
-        at = @At(
-            value = "INVOKE",
-            target = "Lcom/mojang/blaze3d/platform/GlStateManager;_texImage2D(IIIIIIIILjava/nio/IntBuffer;)V",
-            remap = false
-        )
-    )
-    private void modifyTexImage2D(Args args) {
-        if (Objects.equals(args.get(2), GL_DEPTH_COMPONENT)) {
-            if (isStencilBufferEnabled) {
-                args.set(2, IPCGlobal.useSeparatedStencilFormat ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8);
-                args.set(6, ARBFramebufferObject.GL_DEPTH_STENCIL);
-                args.set(7, IPCGlobal.useSeparatedStencilFormat ? GL_FLOAT_32_UNSIGNED_INT_24_8_REV : GL30.GL_UNSIGNED_INT_24_8);
-            }
-        }
-    }
+    // MC 26.1: createBuffers no longer uses _texImage2D - framebuffers use device.createTexture()
+    // Stencil buffer handling needs reimplementation for MC 26.1
 
 //    @Redirect(
 //        method = "Lcom/mojang/blaze3d/pipeline/RenderTarget;createBuffers(IIZ)V",
@@ -98,21 +80,7 @@ public abstract class MixinRenderTarget implements IEFrameBuffer {
 //        }
 //    }
     
-    @ModifyArgs(
-        method = "createBuffers",
-        at = @At(
-            value = "INVOKE",
-            target = "Lcom/mojang/blaze3d/platform/GlStateManager;_glFramebufferTexture2D(IIIII)V",
-            remap = false
-        )
-    )
-    private void modifyFrameBufferTexture2D(Args args) {
-        if (Objects.equals(args.get(1), GL30C.GL_DEPTH_ATTACHMENT)) {
-            if (isStencilBufferEnabled) {
-                args.set(1, GL30.GL_DEPTH_STENCIL_ATTACHMENT);
-            }
-        }
-    }
+    // MC 26.1: createBuffers no longer uses _glFramebufferTexture2D
 
 //    @Redirect(
 //        method = "Lcom/mojang/blaze3d/pipeline/RenderTarget;createBuffers(IIZ)V",
@@ -153,7 +121,10 @@ public abstract class MixinRenderTarget implements IEFrameBuffer {
     public void ip_setIsStencilBufferEnabledAndReload(boolean cond) {
         if (isStencilBufferEnabled != cond) {
             isStencilBufferEnabled = cond;
-            resize(width, height, Minecraft.ON_OSX);
+            // MC 26.1: useStencil is the native field that controls stencil buffer creation.
+            // Access transformer makes it non-final so we can set it.
+            ((RenderTarget) (Object) this).useStencil = cond;
+            resize(width, height);
         }
     }
 }

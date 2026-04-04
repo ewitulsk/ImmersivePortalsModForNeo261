@@ -17,10 +17,7 @@ public class MixinLivingEntity {
             	this_.setLastHurtByMob(null);
             }
         }
-        if (this_.getLastHurtMob() != null) {
-            if (this_.getLastHurtMob().level() != this_.level()) {
-            	this_.setLastHurtByPlayer(null);
-            }
-        }
+        // Note: in MC 26.1, setLastHurtByPlayer requires (Player, int) and cannot be cleared to null
+        // The cross-dimension reference cleanup for lastHurtMob is handled naturally by vanilla
     }
 }

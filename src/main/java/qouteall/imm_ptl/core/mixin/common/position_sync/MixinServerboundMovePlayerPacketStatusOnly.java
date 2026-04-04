@@ -17,7 +17,9 @@ public class MixinServerboundMovePlayerPacketStatusOnly {
     private static void onRead(
         FriendlyByteBuf buf, CallbackInfoReturnable<ServerboundMovePlayerPacket.StatusOnly> cir
     ) {
-        ResourceKey<Level> playerDim = buf.readResourceKey(Registries.DIMENSION);
-        ((IEPlayerMoveC2SPacket) cir.getReturnValue()).ip_setPlayerDimension(playerDim);
+        if (buf.isReadable()) {
+            ResourceKey<Level> playerDim = buf.readResourceKey(Registries.DIMENSION);
+            ((IEPlayerMoveC2SPacket) cir.getReturnValue()).ip_setPlayerDimension(playerDim);
+        }
     }
 }

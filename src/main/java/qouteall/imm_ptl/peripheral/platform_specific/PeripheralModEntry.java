@@ -2,6 +2,7 @@ package qouteall.imm_ptl.peripheral.platform_specific;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -13,9 +14,9 @@ public class PeripheralModEntry {
 
     public static final String MODID = "imm_ptl";
 
-    public static final DeferredRegister.DataComponents DATA_COMPONENTS_REGISTRAR = DeferredRegister.createDataComponents(MODID);
+    public static final DeferredRegister.DataComponents DATA_COMPONENTS_REGISTRAR = DeferredRegister.createDataComponents(net.minecraft.core.registries.Registries.DATA_COMPONENT_TYPE, MODID);
 
-    public PeripheralModEntry(IEventBus modEventBus) {
+    public PeripheralModEntry(IEventBus modEventBus, ModContainer container) {
         DATA_COMPONENTS_REGISTRAR.register(modEventBus);
         modEventBus.addListener(RegisterEvent.class, registerEvent -> {
             registerEvent.register(BuiltInRegistries.BLOCK.key(), helper -> PeripheralModMain.registerBlocks(helper::register));
@@ -31,7 +32,7 @@ public class PeripheralModEntry {
 
         PeripheralModMain.init();
 
-        if (FMLEnvironment.dist.isClient()) {
+        if (FMLEnvironment.getDist().isClient()) {
             new PeripheralModEntryClient().onInitializeClient();
         }
     }

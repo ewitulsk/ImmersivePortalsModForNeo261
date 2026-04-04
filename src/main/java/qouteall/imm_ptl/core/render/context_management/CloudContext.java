@@ -1,6 +1,6 @@
 package qouteall.imm_ptl.core.render.context_management;
 
-import com.mojang.blaze3d.vertex.VertexBuffer;
+// import com.mojang.blaze3d.vertex.VertexBuffer; // REMOVED in MC 26.1 - replaced with GpuBuffer
 import de.nick1st.imm_ptl.events.ClientCleanupEvent;
 import de.nick1st.imm_ptl.events.DimensionEvents;
 import net.minecraft.resources.ResourceKey;
@@ -21,7 +21,7 @@ public class CloudContext {
     public ResourceKey<Level> dimension = null;
     public Vec3 cloudColor;
     
-    public VertexBuffer cloudsBuffer = null;
+    // public VertexBuffer cloudsBuffer = null; // REMOVED in MC 26.1 - VertexBuffer replaced with GpuBuffer
     
     public static final ArrayList<CloudContext> contexts = new ArrayList<>();
     
@@ -42,10 +42,11 @@ public class CloudContext {
     }
     
     public void dispose() {
-        if (cloudsBuffer != null) {
-            cloudsBuffer.close();
-            cloudsBuffer = null;
-        }
+        // cloudsBuffer disposal commented out - VertexBuffer REMOVED in MC 26.1
+        // if (cloudsBuffer != null) {
+        //     cloudsBuffer.close();
+        //     cloudsBuffer = null;
+        // }
     }
     
     @Nullable

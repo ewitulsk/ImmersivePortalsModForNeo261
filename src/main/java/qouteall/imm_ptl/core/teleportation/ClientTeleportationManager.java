@@ -61,7 +61,8 @@ import java.util.function.Function;
 public class ClientTeleportationManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     
-    public static final Minecraft client = Minecraft.getInstance();
+    // Non-final: Minecraft.getInstance() may be null during early class loading in MC 26.1
+    public static Minecraft client = Minecraft.getInstance();
     
     public static long tickTimeForTeleportation = 0;
     private static long lastTeleportGameTime = 0;
@@ -75,6 +76,7 @@ public class ClientTeleportationManager {
     public static boolean isTeleportingTick = false;
     public static boolean isTeleportingFrame = false;
     public static boolean isTicking = false;
+
     
     private static final int teleportLimitPerFrame = 3;
     
@@ -119,13 +121,19 @@ public class ClientTeleportationManager {
         if (IPGlobal.disableTeleportation) {
             return;
         }
-        
+
+        // Lazy init: Minecraft.getInstance() may have been null during class loading
+        if (client == null) {
+            client = Minecraft.getInstance();
+            if (client == null) return;
+        }
+
         isTicking = isTicking_;
-        
+
         teleportationCounter++;
-        
+
         isTeleportingFrame = false;
-        
+
         if (client.level == null || client.player == null) {
             lastPlayerEyePos = null;
             return;
@@ -136,7 +144,7 @@ public class ClientTeleportationManager {
             return;
         }
         
-        client.getProfiler().push("ip_teleport");
+        net.minecraft.util.profiling.Profiler.get().push("ip_teleport");
         
         ClientPortalAnimationManagement.foreachCustomAnimatedPortals(
             portal -> {
@@ -196,7 +204,7 @@ public class ClientTeleportationManager {
         lastRecordStableTickTime = StableClientTimer.getStableTickTime();
         lastRecordStablePartialTicks = StableClientTimer.getStablePartialTicks();
         
-        client.getProfiler().pop();
+        net.minecraft.util.profiling.Profiler.get().pop();
     }
     
     private static record TeleportationRec(
@@ -288,9 +296,9 @@ public class ClientTeleportationManager {
             Portal portal = teleportation.portal();
             Vec3 collidingPos = teleportation.worldCollisionPoint();
             
-            client.getProfiler().push("portal_teleport");
+            net.minecraft.util.profiling.Profiler.get().push("portal_teleport");
             teleportPlayer(teleportation, partialTicks);
-            client.getProfiler().pop();
+            net.minecraft.util.profiling.Profiler.get().pop();
             
             boolean allowOverlappedTeleport = portal.respectParallelOrientedPortal();
             
@@ -426,7 +434,7 @@ public class ClientTeleportationManager {
     }
     
     public static void forceTeleportPlayer(ResourceKey<Level> toDimension, Vec3 destination) {
-        LOGGER.info("client player force teleported {} {}", toDimension.location(), destination);
+        LOGGER.info("client player force teleported {} {}", toDimension.identifier(), destination);
         
         ClientLevel fromWorld = client.level;
         assert fromWorld != null;
@@ -492,8 +500,11 @@ public class ClientTeleportationManager {
             ((IEParticleManager) client.particleEngine).ip_setWorld(toWorld);
         }
         
-        client.getBlockEntityRenderDispatcher().setLevel(toWorld);
-        
+        // In MC 26.1, BlockEntityRenderDispatcher no longer has a setLevel() method.
+        // The renderer now obtains the level from each BlockEntity directly
+        // (via blockEntity.hasLevel() / blockEntity.getBlockState()), so no explicit
+        // level-setting on the dispatcher is needed when changing dimensions.
+
         if (vehicle != null) {
             Vec3 offset = McHelper.getVehicleOffsetFromPassenger(vehicle, player);
             Vec3 vehiclePos = player.position().add(offset);
@@ -506,16 +517,23 @@ public class ClientTeleportationManager {
                 player.position().add(offset),
                 McHelper.lastTickPosOf(player).add(offset)
             );
-            player.startRiding(vehicle, true);
+            player.startRiding(vehicle);
         }
         
         Helper.log(String.format(
             "Client Changed Dimension from %s to %s time: %s age: %s",
-            fromDimension.location(),
-            toDimension.location(),
+            fromDimension.identifier(),
+            toDimension.identifier(),
             tickTimeForTeleportation,
             player.tickCount
         ));
+
+        // In MC 26.1 the main camera and first-person hand renderer are updated
+        // during later stages of the normal frame. After an instant cross-portal
+        // teleport, refresh them immediately so the hand and camera state don't
+        // keep old-dimension values for the rest of the frame.
+        gameRenderer.ip_onClientPlayerTeleported(client.getDeltaTracker());
+
         
         FogRendererContext.onPlayerTeleport(fromDimension, toDimension);
         
@@ -630,7 +648,7 @@ public class ClientTeleportationManager {
             return;
         }
         
-        Vec3 levitationVec = Vec3.atLowerCornerOf(levitationDir.getNormal());
+        Vec3 levitationVec = Vec3.atLowerCornerOf(levitationDir.getUnitVec3i());
         
         Vec3 offset = levitationVec.scale(delta);
         
@@ -706,10 +724,9 @@ public class ClientTeleportationManager {
             
             // both of them are important for Minecart
             entity.setPos(pos);
-            entity.lerpTo(
+            entity.snapTo(
                 pos.x, pos.y, pos.z,
-                entity.getYRot(), entity.getXRot(),
-                0
+                entity.getYRot(), entity.getXRot()
             );
             entity.setPos(pos);
         }

@@ -1,8 +1,10 @@
 package qouteall.imm_ptl.core.mixin.client.render.optimization;
 
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -79,16 +81,16 @@ public class MixinFrustum implements IEFrustum {
         cancellable = true
     )
     private void onCubeInFrustum(
-        double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+        BoundingBox boundingBox,
         CallbackInfoReturnable<Boolean> cir
     ) {
         if (ip_canDetermineInvisibleWithCamCoord(
-            (float) (minX - portal_camX),
-            (float) (minY - portal_camY),
-            (float) (minZ - portal_camZ),
-            (float) (maxX - portal_camX),
-            (float) (maxY - portal_camY),
-            (float) (maxZ - portal_camZ)
+            (float) (boundingBox.minX() - portal_camX),
+            (float) (boundingBox.minY() - portal_camY),
+            (float) (boundingBox.minZ() - portal_camZ),
+            (float) (boundingBox.maxX() - portal_camX),
+            (float) (boundingBox.maxY() - portal_camY),
+            (float) (boundingBox.maxZ() - portal_camZ)
         )) {
             cir.setReturnValue(false);
         }
@@ -100,7 +102,7 @@ public class MixinFrustum implements IEFrustum {
         at = @At("RETURN")
     )
     private void onCalculateFrustumReturn(
-        Matrix4f matrix4f, Matrix4f matrix4f2, CallbackInfo ci
+        Matrix4fc matrix4f, Matrix4f matrix4f2, CallbackInfo ci
     ) {
         viewVector.normalize();
     }

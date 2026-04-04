@@ -75,6 +75,17 @@ public class IPModMainClient {
         
         ClientTeleportationManager.init();
         
+        // In MC 26.1, mod constructors run before Minecraft instance exists.
+        // Defer initialization that needs Minecraft to FMLClientSetupEvent or first tick.
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Pre.class, event -> {
+            initDeferred();
+        });
+    }
+
+    private static boolean deferredInitDone = false;
+    private static void initDeferred() {
+        if (deferredInitDone) return;
+        deferredInitDone = true;
         Minecraft.getInstance().execute(() -> {
             ShaderCodeTransformation.init();
             

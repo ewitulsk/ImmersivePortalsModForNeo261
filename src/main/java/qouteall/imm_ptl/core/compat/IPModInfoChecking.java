@@ -2,7 +2,7 @@ package qouteall.imm_ptl.core.compat;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -230,7 +230,7 @@ public class IPModInfoChecking {
         IPGlobal.CLIENT_TASK_LIST.addTask(MyTaskList.withDelayCondition(
             () -> Minecraft.getInstance().level == null,
             MyTaskList.oneShotTask(() -> {
-                if (IPConfig.getConfig().shouldDisplayWarning("many_mods") && FMLEnvironment.production) {
+                if (IPConfig.getConfig().shouldDisplayWarning("many_mods") && FMLEnvironment.isProduction()) {
                     List<ModContainer> topLevelMods = ModList.get().getSortedMods(); // TODO @Nick1st Fix this up
 //                    FabricLoader.getInstance().getAllMods().stream()
 //                        .filter(modContainer -> modContainer.getContainingMod().isEmpty()).toList();

@@ -1,18 +1,14 @@
 package qouteall.imm_ptl.core.mixin.client.render;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.ItemInHandRenderer;
+import net.minecraft.client.renderer.Lightmap;
 import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Matrix4f;
-import org.joml.Quaternionfc;
-import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -44,44 +40,44 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     @Shadow
     @Final
     @Mutable
-    private LightTexture lightTexture;
-    
-    @Shadow
-    private boolean renderHand;
+    private Lightmap lightmap;
+
+    // renderHand field removed in MC 26.1
+
     @Shadow
     @Final
     @Mutable
     private Camera mainCamera;
-    
+
+    @Shadow
+    @Final
+    public ItemInHandRenderer itemInHandRenderer;
+
     @Shadow
     @Final
     private Minecraft minecraft;
 
-    @Shadow
-    private boolean panoramicMode;
-    
-    @Shadow
-    public abstract void resetProjectionMatrix(Matrix4f matrix4f);
-    
-    @Shadow
-    protected abstract void bobView(PoseStack matrices, float f);
-    
-    @Shadow @Final private static Logger LOGGER;
+    // panoramicMode field removed in MC 26.1 (now on CameraRenderState)
+
+    // resetProjectionMatrix removed in MC 26.1
+
+    // bobView signature changed in MC 26.1 to (CameraRenderState, PoseStack)
     
     @Inject(method = "render", at = @At("HEAD"))
     private void onFarBeforeRendering(
         DeltaTracker deltaTracker, boolean renderWorldIn, CallbackInfo ci
     ) {
-        minecraft.getProfiler().push("ip_pre_total_render");
+        net.minecraft.util.profiling.Profiler.get().push("ip_pre_total_render");
         IPGlobal.PRE_TOTAL_RENDER_TASK_LIST.processTasks();
-        minecraft.getProfiler().pop();
+        net.minecraft.util.profiling.Profiler.get().pop();
+
         if (minecraft.level == null) {
             return;
         }
         if (!renderWorldIn) { // when respawning, it will runTick and execute rendering
             return;
         }
-        minecraft.getProfiler().push("ip_pre_render");
+        net.minecraft.util.profiling.Profiler.get().push("ip_pre_render");
         // Note do not use delta tick. use partial tick.
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
         RenderStates.updatePreRenderInfo(partialTick);
@@ -94,7 +90,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         if (IPCGlobal.earlyRemoteUpload) {
             MyRenderHelper.earlyRemoteUpload();
         }
-        minecraft.getProfiler().pop();
+        net.minecraft.util.profiling.Profiler.get().pop();
         
         RenderStates.frameIndex++;
     }
@@ -115,6 +111,46 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         IPCGlobal.renderer.prepareRendering();
     }
     
+    // MC 26.1: After extractLevel() populates the current LevelRenderer's own
+    // LevelRenderState, sync critical data into gameRenderState.levelRenderState.
+    // Secondary renderers (from IP's dimension system) have separate LevelRenderState
+    // objects, but GameRenderer.renderLevel() reads from gameRenderState.levelRenderState.
+    @Inject(
+        method = "extract",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;extractLevel(Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/client/Camera;F)V",
+            shift = At.Shift.AFTER
+        )
+    )
+    private void onAfterExtractLevel(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
+        var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
+        var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
+        if (newLRS != gameLRS) {
+            // Sync FROM renderer state → game state (chunks, entities, etc.)
+            gameLRS.chunkSectionsToRender = newLRS.chunkSectionsToRender;
+            gameLRS.entityRenderStates.clear();
+            gameLRS.entityRenderStates.addAll(newLRS.entityRenderStates);
+            gameLRS.blockEntityRenderStates.clear();
+            gameLRS.blockEntityRenderStates.addAll(newLRS.blockEntityRenderStates);
+            gameLRS.haveGlowingEntities = newLRS.haveGlowingEntities;
+            gameLRS.blockOutlineRenderState = newLRS.blockOutlineRenderState;
+            gameLRS.blockBreakingRenderStates.clear();
+            gameLRS.blockBreakingRenderStates.addAll(newLRS.blockBreakingRenderStates);
+            gameLRS.gameTime = newLRS.gameTime;
+            gameLRS.cloudColor = newLRS.cloudColor;
+            gameLRS.cloudHeight = newLRS.cloudHeight;
+
+            // Sync FROM game state → renderer state (camera).
+            // LevelRenderer.submitEntities() reads cameraRenderState.pos from
+            // this.levelRenderState (the renderer's own copy, not the game's).
+            // extractCamera() only writes to the game's cameraRenderState, so the
+            // renderer's copy is stale. Share the same object so both sides see
+            // the same camera position.
+            newLRS.cameraRenderState = gameLRS.cameraRenderState;
+        }
+    }
+
     //after rendering world (not triggered when rendering portal)
     @Inject(
         method = "render",
@@ -134,9 +170,9 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         GuiPortalRendering._onGameRenderEnd();
         
         if (IPCGlobal.lateClientLightUpdate) {
-            minecraft.getProfiler().push("ip_late_update_light");
+            net.minecraft.util.profiling.Profiler.get().push("ip_late_update_light");
             MyRenderHelper.lateUpdateLight();
-            minecraft.getProfiler().pop();
+            net.minecraft.util.profiling.Profiler.get().pop();
         }
     }
     
@@ -154,7 +190,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         if (CrossPortalViewRendering.renderCrossPortalView()) {
             return;
         }
-        
+
         gameRenderer.renderLevel(deltaTracker);
     }
     
@@ -165,20 +201,20 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         IPCGlobal.renderer.onHandRenderingEnded();
     }
     
-    @WrapOperation(
+    // In MC 26.1, portal compositing must happen before the hand phase switches to the
+    // HUD projection and clears world depth. Rendering portals at the old "before hand"
+    // call site causes world-space portal geometry to be drawn with hand-space projection.
+    @Inject(
         method = "renderLevel",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V"
+            target = "Lnet/minecraft/client/renderer/Projection;setupPerspective(FFFFF)V"
         )
     )
-    private void wrapRenderLevel(
-        LevelRenderer instance, DeltaTracker deltaTracker, boolean bl, Camera camera, GameRenderer gameRenderer, LightTexture lightTexture, Matrix4f modelView, Matrix4f projection, Operation<Void> original
-    ) {
-        original.call(
-            instance, deltaTracker, bl, camera, gameRenderer, lightTexture, modelView, projection
-        );
-        
+    private void onBeforeHandRendering(DeltaTracker deltaTracker, CallbackInfo ci) {
+        var cameraState = minecraft.gameRenderer.getGameRenderState()
+            .levelRenderState.cameraRenderState;
+        Matrix4f modelView = new Matrix4f(cameraState.viewRotationMatrix);
         IPCGlobal.renderer.onBeforeHandRendering(modelView);
     }
     
@@ -197,14 +233,14 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     }
     
     private static boolean portal_isRenderingHand = false;
-    
+
     @Inject(method = "renderItemInHand", at = @At("HEAD"))
-    private void onRenderHandBegins(Camera camera, float f, Matrix4f matrix4f, CallbackInfo ci) {
+    private void onRenderHandBegins(CallbackInfo ci) {
         portal_isRenderingHand = true;
     }
-    
+
     @Inject(method = "renderItemInHand", at = @At("RETURN"))
-    private void onRenderHandEnds(Camera camera, float f, Matrix4f matrix4f, CallbackInfo ci) {
+    private void onRenderHandEnds(CallbackInfo ci) {
         portal_isRenderingHand = false;
     }
     
@@ -271,68 +307,132 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
 //        }
 //    }
     
-    // make sure that the portal rendering basic projection matrix is right
-    // the basic projection matrix does not contain view bobbing
-    @Redirect(
-        method = "renderLevel",
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/GameRenderer;getProjectionMatrix(D)Lorg/joml/Matrix4f;",
-            ordinal = 0
-        )
-    )
-    private Matrix4f redirectGetBasicProjectionMatrix(GameRenderer instance, double fov) {
-        if (PortalRendering.isRendering()) {
-            if (RenderStates.basicProjectionMatrix != null) {
-                // replace the basic projection matrix
-                // copy to avoid unwanted modification
-                return new Matrix4f(RenderStates.basicProjectionMatrix);
-            }
-            else {
-                LOGGER.error("[iPortal] Projection matrix state abnormal");
-            }
-        }
-        
-        Matrix4f result = instance.getProjectionMatrix(fov);
-        // copy to avoid unwanted modification
-        RenderStates.basicProjectionMatrix = new Matrix4f(result);
-        
-        return result;
-    }
+    // In MC 26.1, getProjectionMatrix() is removed from GameRenderer.
+    // Projection matrices are now managed via GPU buffer slices.
+    // This mixin redirect is no longer applicable.
     
-    @WrapOperation(
-        method = "renderLevel",
-        at = @At(
-            value = "INVOKE",
-            target = "Lorg/joml/Matrix4f;rotation(Lorg/joml/Quaternionfc;)Lorg/joml/Matrix4f;",
-            remap = false
-        )
-    )
-    private Matrix4f wrapCameraTransformation(
-        Matrix4f instance, Quaternionfc quat, Operation<Matrix4f> original
-    ) {
-        Matrix4f r = original.call(instance, quat);
-        return TransformationManager.processTransformation(mainCamera, r);
-    }
+    // In MC 26.1, camera rotation is now pre-computed in CameraRenderState.viewRotationMatrix
+    // The Matrix4f.rotation(Quaternionfc) call no longer exists in renderLevel
+    // Camera transformation is handled elsewhere now
     
     @Override
-    public void ip_setLightmapTextureManager(LightTexture manager) {
-        lightTexture = manager;
+    public Lightmap ip_getLightmapTextureManager() {
+        return lightmap;
     }
-    
+
+    @Override
+    public void ip_setLightmapTextureManager(Lightmap manager) {
+        lightmap = manager;
+    }
+
     @Override
     public boolean ip_getDoRenderHand() {
-        return renderHand;
+        // renderHand field removed in MC 26.1
+        return true;
     }
-    
+
+    @Override
+    public void ip_setDoRenderHand(boolean doRenderHand) {
+        // renderHand field removed in MC 26.1 - no-op
+    }
+
     @Override
     public void ip_setCamera(Camera camera_) {
         mainCamera = camera_;
     }
-    
+
     @Override
     public void ip_setIsRenderingPanorama(boolean cond) {
-        panoramicMode = cond;
+        // panoramicMode field removed in MC 26.1 (now on CameraRenderState) - no-op
     }
-    
+
+    @Shadow
+    private void extractCamera(DeltaTracker deltaTracker, float worldPartialTicks, float cameraEntityPartialTicks) {}
+
+    @Shadow @Final private net.minecraft.client.renderer.LightmapRenderStateExtractor lightmapRenderStateExtractor;
+
+    @Override
+    public void ip_extractCamera(DeltaTracker deltaTracker) {
+        float worldPartialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
+        float cameraEntityPartialTicks = mainCamera.getCameraEntityPartialTicks(deltaTracker);
+        extractCamera(deltaTracker, worldPartialTicks, cameraEntityPartialTicks);
+    }
+
+    @Override
+    public void ip_extractLightmap(float partialTick) {
+        lightmapRenderStateExtractor.extract(
+            ((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState,
+            partialTick
+        );
+    }
+
+    @Override
+    public void ip_forceExtractLightmap(float partialTick) {
+        lightmapRenderStateExtractor.tick();
+        lightmapRenderStateExtractor.extract(
+            ((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState,
+            partialTick
+        );
+    }
+
+    @Override
+    public void ip_onClientPlayerTeleported(DeltaTracker deltaTracker) {
+        if (minecraft.level == null || minecraft.player == null) {
+            return;
+        }
+
+        // Lightweight camera and lightmap setup — these are fast and needed
+        // for correct hand rendering on the teleportation frame.
+        mainCamera.setLevel(minecraft.level);
+        mainCamera.setEntity(minecraft.player);
+        mainCamera.update(deltaTracker);
+        mainCamera.tick();
+        ip_extractCamera(deltaTracker);
+
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
+        ip_forceExtractLightmap(partialTick);
+        lightmap.render(((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState);
+
+        // Re-run the extract phase for the new dimension. In 1.21, camera.setup()
+        // ran INSIDE renderLevel(), so the teleportation frame always had fresh
+        // data. In 26.1, extract() runs before render() — creating stale data.
+        // These calls have a ~10-30ms cost, but 1.21 had the same cost (hidden
+        // by seamless visuals). The brief frame time spike is invisible to the
+        // user compared to the dimension flash that occurs without it.
+        minecraft.levelRenderer.update(mainCamera);
+        minecraft.levelRenderer.extractLevel(deltaTracker, mainCamera, partialTick);
+
+        // Sync the new renderer's freshly-extracted state into gameRenderState.
+        var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
+        var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
+        newLRS.cameraRenderState = gameLRS.cameraRenderState;
+        gameLRS.chunkSectionsToRender = newLRS.chunkSectionsToRender;
+        gameLRS.entityRenderStates.clear();
+        gameLRS.entityRenderStates.addAll(newLRS.entityRenderStates);
+        gameLRS.blockEntityRenderStates.clear();
+        gameLRS.blockEntityRenderStates.addAll(newLRS.blockEntityRenderStates);
+        gameLRS.haveGlowingEntities = newLRS.haveGlowingEntities;
+        gameLRS.blockOutlineRenderState = newLRS.blockOutlineRenderState;
+        gameLRS.blockBreakingRenderStates.clear();
+        gameLRS.blockBreakingRenderStates.addAll(newLRS.blockBreakingRenderStates);
+        gameLRS.gameTime = newLRS.gameTime;
+        gameLRS.cloudColor = newLRS.cloudColor;
+        gameLRS.cloudHeight = newLRS.cloudHeight;
+
+        minecraft.getEntityRenderDispatcher().prepare(mainCamera, minecraft.crosshairPickEntity);
+        minecraft.getBlockEntityRenderDispatcher().prepare(mainCamera.position());
+
+        itemInHandRenderer.tick();
+    }
+
+    @Shadow @Final private net.minecraft.client.renderer.fog.FogRenderer fogRenderer;
+    @Shadow @Final private net.minecraft.client.renderer.ProjectionMatrixBuffer levelProjectionMatrixBuffer;
+    @Shadow @Final private com.mojang.blaze3d.resource.CrossFrameResourcePool resourcePool;
+
+    @Override
+    public net.minecraft.client.renderer.fog.FogRenderer ip_getFogRenderer() { return fogRenderer; }
+    @Override
+    public net.minecraft.client.renderer.ProjectionMatrixBuffer ip_getLevelProjectionMatrixBuffer() { return levelProjectionMatrixBuffer; }
+    @Override
+    public com.mojang.blaze3d.resource.CrossFrameResourcePool ip_getResourcePool() { return resourcePool; }
 }

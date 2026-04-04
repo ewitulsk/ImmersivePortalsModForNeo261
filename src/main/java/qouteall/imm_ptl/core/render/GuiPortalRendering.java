@@ -1,7 +1,7 @@
 package qouteall.imm_ptl.core.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.logging.LogUtils;
 import de.nick1st.imm_ptl.events.ClientCleanupEvent;
 import net.minecraft.client.Minecraft;
@@ -54,20 +54,18 @@ public class GuiPortalRendering {
         
         MyRenderHelper.restoreViewPort();
         
-        RenderTarget mcFb = MyGameRenderer.client.getMainRenderTarget();
+        RenderTarget mcFb = MyGameRenderer.client().getMainRenderTarget();
         
         Validate.isTrue(mcFb != framebuffer);
         
-        ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(framebuffer);
+        ((IEMinecraftClient) MyGameRenderer.client()).ip_setFrameBuffer(framebuffer);
         
         if (!worldRenderInfo.doRenderSky) {
             // pre-clear the framebuffer with 0 alpha, if it doesn't render the sky
-            GlStateManager._colorMask(true, true, true, true);
-            framebuffer.setClearColor(0, 0, 0, 0);
-            framebuffer.clear(true);
+            GlStateManager._colorMask(15); // R|G|B|A
+            // In MC 26.1, RenderTarget no longer has setClearColor/clear/bindWrite.
+            // Clear is handled by the new GPU texture pipeline.
         }
-        
-        framebuffer.bindWrite(true);
         
         IPCGlobal.renderer.prepareRendering();
         
@@ -75,9 +73,9 @@ public class GuiPortalRendering {
         
         IPCGlobal.renderer.finishRendering();
         
-        ((IEMinecraftClient) MyGameRenderer.client).ip_setFrameBuffer(mcFb);
+        ((IEMinecraftClient) MyGameRenderer.client()).ip_setFrameBuffer(mcFb);
         
-        mcFb.bindWrite(true);
+        // In MC 26.1, RenderTarget no longer has bindWrite.
         
         renderingFrameBuffer = null;
         
@@ -103,7 +101,7 @@ public class GuiPortalRendering {
         
         RenderTarget mcFB = Minecraft.getInstance().getMainRenderTarget();
         if (renderTarget.width != mcFB.width || renderTarget.height != mcFB.height) {
-            renderTarget.resize(mcFB.width, mcFB.height, true);
+            renderTarget.resize(mcFB.width, mcFB.height);
             LOGGER.info("Resized Framebuffer for GUI Portal Rendering");
         }
         

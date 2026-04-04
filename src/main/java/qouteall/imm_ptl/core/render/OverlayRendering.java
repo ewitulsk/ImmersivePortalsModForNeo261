@@ -1,37 +1,24 @@
 package qouteall.imm_ptl.core.render;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.Sheets;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import qouteall.imm_ptl.core.CHelper;
 import qouteall.imm_ptl.core.compat.iris_compatibility.IrisInterface;
-import qouteall.imm_ptl.core.compat.sodium_compatibility.SodiumInterface;
 import qouteall.imm_ptl.core.portal.Portal;
-import qouteall.imm_ptl.core.portal.nether_portal.BlockPortalShape;
 import qouteall.imm_ptl.core.portal.nether_portal.BreakablePortalEntity;
-import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
-
-import java.util.ArrayList;
-import java.util.List;
 
 //@OnlyIn(Dist.CLIENT)
 public class OverlayRendering {
-    private static final RandomSource random = RandomSource.create();
-    
-    
+
     public static boolean shouldRenderOverlay(Portal portal) {
         if (portal instanceof BreakablePortalEntity breakablePortalEntity) {
             if (breakablePortalEntity.getActualOverlay() != null) {
@@ -67,25 +54,14 @@ public class OverlayRendering {
         }
     }
     
-    public static List<BakedQuad> getQuads(BakedModel model, BlockState blockState, Vec3 portalNormal) {
-        Direction facing = Direction.getNearest(portalNormal.x, portalNormal.y, portalNormal.z);
-        
-        List<BakedQuad> result = new ArrayList<>();
-        
-        result.addAll(model.getQuads(blockState, facing, random));
-        
-        result.addAll(model.getQuads(blockState, null, random));
-        
-        if (result.isEmpty()) {
-            for (Direction direction : Direction.values()) {
-                result.addAll(model.getQuads(blockState, direction, random));
-            }
-        }
-        
-        return result;
-    }
-    
     /**
+     * Renders a semi-transparent colored overlay on breakable portals.
+     * In MC 26.1, the old BlockRenderDispatcher/ResolvedModel/BakedQuad API is removed.
+     * Instead of rendering the full block model, we render a simple colored quad
+     * that matches the overlay block's map color, with the configured opacity.
+     * This provides a visual indication of the portal overlay without depending
+     * on the removed block model rendering APIs.
+     *
      * {@link net.minecraft.client.renderer.entity.FallingBlockRenderer}
      */
     private static void renderBreakablePortalOverlay(
@@ -94,74 +70,56 @@ public class OverlayRendering {
         PoseStack matrixStack,
         MultiBufferSource vertexConsumerProvider
     ) {
-//        if (PortalRendering.isRendering()) {
-//            return;
-//        }
-        
-        BreakablePortalEntity.OverlayInfo overlay = portal.getActualOverlay();
-        
-        if (overlay == null) {
+        BreakablePortalEntity.OverlayInfo overlayInfo = portal.getActualOverlay();
+        if (overlayInfo == null) {
             return;
         }
-        
-        BlockState blockState = overlay.blockState();
-        
+
+        BlockState overlayBlock = overlayInfo.blockState();
+        float opacity = (float) overlayInfo.opacity();
+        double offset = overlayInfo.offset();
+
+        if (opacity <= 0.001f) {
+            return;
+        }
+
+        // Derive color from the overlay block's map color
+        int mapColor = overlayBlock.getMapColor(
+            Minecraft.getInstance().level, BlockPos.ZERO
+        ).col;
+        float r = ((mapColor >> 16) & 0xFF) / 255.0f;
+        float g = ((mapColor >> 8) & 0xFF) / 255.0f;
+        float b = (mapColor & 0xFF) / 255.0f;
+        float a = opacity;
+
+        // Render a colored mesh covering the portal face, offset slightly
+        // along the portal's normal direction.
         Vec3 cameraPos = CHelper.getCurrentCameraPos();
-        
-        if (blockState == null) {
-            return;
-        }
-        
-        BlockRenderDispatcher blockRenderManager = Minecraft.getInstance().getBlockRenderer();
-        
-        BlockPortalShape blockPortalShape = portal.blockPortalShape;
-        if (blockPortalShape == null) {
-            return;
-        }
-        
-        matrixStack.pushPose();
-        
-        Vec3 offset = portal.getNormal().scale(overlay.offset());
-        
-        Vec3 pos = portal.position();
-        
-        matrixStack.translate(offset.x, offset.y, offset.z);
-        
-        BakedModel model = blockRenderManager.getBlockModel(blockState);
-        RenderType renderLayer = Sheets.translucentCullBlockSheet();
-        VertexConsumer buffer = vertexConsumerProvider.getBuffer(renderLayer);
-        
-        List<BakedQuad> quads = getQuads(model, blockState, portal.getNormal());
-        
-        random.setSeed(0);
-        
-        for (BlockPos blockPos : blockPortalShape.area) {
-            matrixStack.pushPose();
-            matrixStack.translate(
-                blockPos.getX() - pos.x, blockPos.getY() - pos.y, blockPos.getZ() - pos.z
-            );
-            
-            if (overlay.rotation() != null) {
-                matrixStack.mulPose(overlay.rotation().toMcQuaternion());
+        Vec3 portalOrigin = portal.getOriginPos().subtract(cameraPos);
+        Vec3 normal = portal.getNormal();
+
+        // Apply the overlay offset along the normal to push overlay in front of portal
+        Vec3 offsetOrigin = portalOrigin.add(normal.scale(offset));
+
+        // Render triangles matching the portal's view area shape using the same
+        // pattern as ViewAreaRenderer.
+        Tesselator tessellator = Tesselator.getInstance();
+        BufferBuilder bufferBuilder = tessellator
+            .begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+
+        portal.renderViewAreaMesh(
+            offsetOrigin,
+            (p0x, p0y, p0z, p1x, p1y, p1z, p2x, p2y, p2z) -> {
+                bufferBuilder
+                    .addVertex((float) p0x, (float) p0y, (float) p0z)
+                    .setColor(r, g, b, a);
+                bufferBuilder
+                    .addVertex((float) p1x, (float) p1y, (float) p1z)
+                    .setColor(r, g, b, a);
+                bufferBuilder
+                    .addVertex((float) p2x, (float) p2y, (float) p2z)
+                    .setColor(r, g, b, a);
             }
-            
-            for (BakedQuad quad : quads) {
-                SodiumInterface.invoker.markSpriteActive(quad.getSprite());
-                buffer.putBulkData(
-                    matrixStack.last(),
-                    quad,
-                    new float[]{1.0F, 1.0F, 1.0F, 1.0F},
-                    1.0f, 1.0f, 1.0f, (float) overlay.opacity(),
-                    new int[]{14680304, 14680304, 14680304, 14680304},//packed light value
-                    OverlayTexture.NO_OVERLAY,
-                    true
-                );
-            }
-            
-            matrixStack.popPose();
-        }
-        
-        matrixStack.popPose();
-        
+        );
     }
 }

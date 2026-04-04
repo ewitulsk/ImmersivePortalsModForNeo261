@@ -11,7 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.network.ConfigurationTask;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.neoforged.bus.api.IEventBus;
@@ -30,6 +30,7 @@ import qouteall.imm_ptl.core.McHelper;
 import qouteall.imm_ptl.core.mixin.common.other_sync.IEServerConfigurationPacketListenerImpl;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
 import qouteall.imm_ptl.core.platform_specific.O_O;
+import qouteall.q_misc_util.MiscNetworking;
 
 import java.util.function.Consumer;
 
@@ -92,7 +93,7 @@ public class ImmPtlNetworkConfig {
     public static record S2CConfigStartPacket(
         ModVersion versionFromServer
     ) implements CustomPacketPayload {
-        public static final CustomPacketPayload.Type<S2CConfigStartPacket> TYPE = new Type<>(ResourceLocation.parse("iportal:config_packet"));
+        public static final CustomPacketPayload.Type<S2CConfigStartPacket> TYPE = new Type<>(Identifier.parse("iportal:config_packet"));
 
         public static final StreamCodec<FriendlyByteBuf, S2CConfigStartPacket> CODEC = StreamCodec.of(
                 (b, p) -> p.write(b), S2CConfigStartPacket::read
@@ -130,7 +131,7 @@ public class ImmPtlNetworkConfig {
         ModVersion versionFromClient,
         boolean clientTolerantVersionMismatch
     ) implements CustomPacketPayload {
-        public static final CustomPacketPayload.Type<C2SConfigCompletePacket> TYPE = new Type<>(ResourceLocation.parse("iportal:configure_complete"));
+        public static final CustomPacketPayload.Type<C2SConfigCompletePacket> TYPE = new Type<>(Identifier.parse("iportal:configure_complete"));
         public static final StreamCodec<FriendlyByteBuf, C2SConfigCompletePacket> CODEC = StreamCodec.of(
                 (b, p) -> p.write(b), C2SConfigCompletePacket::read
         );
@@ -189,11 +190,11 @@ public class ImmPtlNetworkConfig {
 
         // TODO @Nick1st - Check that this fixes Server login
         eventBus.addListener(RegisterConfigurationTasksEvent.class, (event) -> {
-            if (event.getListener().getConnectionType().isNeoForge()) {
+            if (event.getListener().hasChannel(MiscNetworking.id_stcRemote)) {
                 event.register(new ImmPtlConfigurationTask());
             }
             else {
-                if (FMLEnvironment.dist.isDedicatedServer()) {
+                if (FMLEnvironment.getDist().isDedicatedServer()) {
                     if (IPConfig.getConfig().serverRejectClientWithoutImmPtl) {
                         // cannot use translation key here
                         // because the translation does not exist on client without the mod
@@ -212,7 +213,7 @@ public class ImmPtlNetworkConfig {
 
                         LOGGER.warn(
                                 "Neo detected that client does not install ImmPtl. {} {}",
-                                gameProfile.getName(), gameProfile.getId()
+                                gameProfile.name(), gameProfile.id()
                         );
                     }
                 }
@@ -249,6 +250,13 @@ public class ImmPtlNetworkConfig {
     }
     
     private static void onClientJoin() {
+        // On integrated server, the mod is always present on both sides.
+        // The config channel registration is TODO, so force serverVersion for singleplayer.
+        if (serverVersion == null && net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer()) {
+            serverVersion = immPtlVersion;
+            LOGGER.info("[ImmPtl] Integrated server detected, forcing serverVersion to {}", immPtlVersion);
+        }
+
         if (serverVersion == null) {
             warnServerMissingImmPtl();
         }

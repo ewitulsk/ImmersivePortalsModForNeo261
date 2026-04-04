@@ -1,0 +1,53 @@
+== Portal See-Through Rendering - MC 26.1 Status ==
+
+WHAT WORKS:
+- Portal entities are created correctly (NetherPortalEntity)
+- Portal raytrace finds portals (PortalCommand.raytracePortals)
+- CrossPortalViewRendering.renderCrossPortalView() is triggered
+- Portal teleportation works (player can go through portals)
+- No crashes during portal interaction
+
+WHAT DOESN'T WORK:
+- The rendered portal content (view of the destination dimension) is not visible
+- Looking at a nether portal shows the overworld behind it instead of the nether
+
+ROOT CAUSE ANALYSIS:
+MC 26.1 completely restructured the rendering pipeline from direct GL calls to a
+"frame graph" pattern. The key changes:
+
+1. renderLevel() now uses frame graph nodes (addMainPass, addSkyPass, etc.)
+   instead of sequential GL calls
+2. renderSectionLayer() was removed — chunk rendering now happens through
+   ChunkSectionsToRender.renderGroup in the frame graph
+3. Framebuffer management is now via ResourceHandle/LevelTargetBundle
+4. Projection matrices are managed via GPU buffer slices
+
+The Immersive Portals rendering pipeline does:
+1. Stencil buffer setup to mask the portal shape
+2. Switch to destination world/camera
+3. Call GameRenderer.renderLevel() to render destination world
+4. Composite result using stencil mask
+
+In MC 26.1, step 3 renders into the frame graph's managed framebuffers, but the
+stencil setup from step 1 may not be respected because the frame graph manages
+its own render targets. The rendered content may end up in a different framebuffer
+than expected, or the stencil state may be reset by the frame graph.
+
+WHAT NEEDS TO BE DONE:
+The portal renderer needs to be adapted to MC 26.1's frame graph architecture.
+This is a significant rewrite of the rendering pipeline. Options:
+
+A) Hook into the frame graph to add portal rendering as graph nodes
+B) Render portal content to an off-screen framebuffer, then composite manually
+C) Find where the frame graph clears/resets state and preserve stencil through it
+
+This is the most complex remaining porting task and requires deep understanding
+of both the mod's rendering architecture and MC 26.1's frame graph system.
+
+FILES INVOLVED:
+- MyGameRenderer.java: switchAndRenderTheWorld - main portal rendering entry
+- PortalRenderer.java: invokeWorldRendering
+- CrossPortalViewRendering.java: renderCrossPortalView - raytrace + trigger
+- MixinGameRenderer.java: redirectRenderingWorld - vanilla render redirect
+- FrontClipping.java: stencil/clipping setup
+- MixinLevelRenderer.java: various render hooks

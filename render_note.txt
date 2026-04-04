@@ -1,0 +1,58 @@
+== MC 26.1 Chunk Rendering Fix Notes ==
+
+PROBLEM:
+Chunks were only visible when the player was physically standing on them.
+Block outlines were visible (chunk DATA was present on client), but blocks
+were not rendered. Flying up high made ALL blocks disappear.
+
+ROOT CAUSE:
+Vanilla's SectionOcclusionGraph uses a BFS (breadth-first search) to discover
+visible sections. The BFS checks `SectionMesh.facesCanSeeEachother()` to
+determine if it can propagate through a section to its neighbors (smartCull).
+
+- CompiledSectionMesh.UNCOMPILED.facesCanSeeEachother() returns FALSE
+- CompiledSectionMesh.EMPTY.facesCanSeeEachother() returns TRUE
+- Compiled meshes return based on actual visibility data
+
+ImmPtlViewArea creates sections on-demand in a column-based hash map. These
+sections start as UNCOMPILED. The vanilla BFS couldn't propagate through them
+because facesCanSeeEachother returned false, so only the camera section (and
+maybe 1-2 neighbors) were ever discovered.
+
+In vanilla, this chicken-and-egg problem is solved by:
+1. ClientChunkCache.Storage tracks "loadedEmptySections" (air-only sections)
+2. The BFS marks these as EMPTY (facesCanSeeEachother = true)
+3. Non-empty sections get compiled from chunk data before the BFS needs them
+
+ImmPtlClientChunkMap replaced the storage but never populated loadedEmptySections,
+AND the timing was wrong — the BFS ran before chunk data arrived.
+
+ADDITIONAL ISSUES FOUND:
+- ImmPtlClientChunkMap never called level.onSectionBecomingNonEmpty() when
+  chunk data arrived, so schedulePropagationFrom was never triggered
+- ImmPtlClientChunkMap.getLoadedEmptySections() returned vanilla's empty set
+  instead of tracking empty sections itself
+
+FIX:
+Instead of trying to make vanilla's SectionOcclusionGraph BFS work with
+ImmPtlViewArea (which would require sections to be compiled before discovery),
+we use the mod's OWN VisibleSectionDiscovery for ALL rendering, not just
+portal rendering.
+
+In MixinLevelRenderer.onSetupTerrainEnd, when viewArea is ImmPtlViewArea,
+we always run VisibleSectionDiscovery.discoverVisibleSections() AFTER vanilla's
+cullTerrain. This custom BFS:
+- Uses rawFetch() from ImmPtlViewArea's column map directly
+- Only checks distance and frustum visibility (no occlusion/compilation checks)
+- Works with UNCOMPILED sections
+- Is exactly what ImmPtlViewArea was designed to work with
+
+The empty sections tracking and onSectionBecomingNonEmpty calls were also
+added to ImmPtlClientChunkMap for completeness, though they are less critical
+now that the custom BFS is always used.
+
+FILES CHANGED:
+- MixinLevelRenderer.java: Always use VisibleSectionDiscovery when ImmPtlViewArea
+- ImmPtlClientChunkMap.java: Added loadedEmptySections tracking, onSectionBecomingNonEmpty
+- ImmPtlViewArea.java: Added getRenderSection override, cameraSectionPos fix
+- accesstransformer.cfg: Added ViewArea.cameraSectionPos, ViewArea.viewDistance

@@ -1,28 +1,34 @@
 package qouteall.imm_ptl.core.portal.global_portals;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.HolderLookup;
 import de.nick1st.imm_ptl.events.ClientCleanupEvent;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientCommonPacketListener;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.apache.commons.lang3.Validate;
@@ -60,10 +66,37 @@ public class GlobalPortalStorage extends SavedData {
     public final WeakReference<ServerLevel> world;
     private int version = 1;
     private boolean shouldReSync = false;
-    
+
     @Nullable
     public BlockState bedrockReplacement;
-    
+
+    private static final Identifier SAVED_DATA_ID = McHelper.newIdentifier("global_portal");
+
+    // We use a level-dependent codec factory since the codec needs access to the ServerLevel
+    // to create portal entities. The codec serializes/deserializes using CompoundTag as intermediate.
+    public static final SavedDataType<GlobalPortalStorage> TYPE = new SavedDataType<>(
+        SAVED_DATA_ID,
+        level -> {
+            LOGGER.info("Global portal storage initialized {}", level != null ? level.dimension().identifier() : "null");
+            return new GlobalPortalStorage(level);
+        },
+        level -> Codec.PASSTHROUGH.xmap(
+            dynamic -> {
+                // Decode: Dynamic -> GlobalPortalStorage
+                CompoundTag tag = (CompoundTag) dynamic.convert(NbtOps.INSTANCE).getValue();
+                GlobalPortalStorage storage = new GlobalPortalStorage(level);
+                storage.fromNbt(tag);
+                return storage;
+            },
+            storage -> {
+                // Encode: GlobalPortalStorage -> Dynamic
+                CompoundTag tag = new CompoundTag();
+                storage.saveToTag(tag);
+                return new com.mojang.serialization.Dynamic<>(NbtOps.INSTANCE, tag);
+            }
+        )
+    );
+
     public static void init() {
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> {
             event.getServer().getAllLevels().forEach(world1 -> {
@@ -78,14 +111,6 @@ public class GlobalPortalStorage extends SavedData {
                 get(world).onServerClose();
             }
         });
-        // @Nick1st - DimLib removal
-//        NeoForge.EVENT_BUS.addListener(DimensionEvents.ServerDimensionDynamicUpdateEvent.class, event -> {
-//            for (ServerLevel world : server.getAllLevels()) {
-//                GlobalPortalStorage gps = get(world);
-//                gps.clearAbnormalPortals(server);
-//                gps.syncToAllPlayers();
-//            }
-//        });
 
         if (!O_O.isDedicatedServer()) {
             initClient();
@@ -95,21 +120,7 @@ public class GlobalPortalStorage extends SavedData {
     public static GlobalPortalStorage get(
         ServerLevel world
     ) {
-        return world.getDataStorage().computeIfAbsent(
-            new SavedData.Factory<>(
-                () -> {
-                    LOGGER.info("Global portal storage initialized {}", world.dimension().location());
-                    return new GlobalPortalStorage(world);
-                },
-                (nbt, holderLookup) -> {
-                    GlobalPortalStorage globalPortalStorage = new GlobalPortalStorage(world);
-                    globalPortalStorage.fromNbt(nbt);
-                    return globalPortalStorage;
-                },
-                null
-            ),
-            "global_portal"
-        );
+        return world.getDataStorage().computeIfAbsent(TYPE);
     }
 
     //@OnlyIn(Dist.CLIENT)
@@ -117,23 +128,11 @@ public class GlobalPortalStorage extends SavedData {
         NeoForge.EVENT_BUS.addListener(ClientCleanupEvent.class, e -> GlobalPortalStorageClient.onClientCleanup());
     }
 
-    // @Nick1st - Moved to client class
-//    @Environment(EnvType.CLIENT)
-//    private static void onClientCleanup() {
-//        if (ClientWorldLoader.getIsInitialized()) {
-//            for (ClientLevel clientWorld : ClientWorldLoader.getClientWorlds()) {
-//                for (Portal globalPortal : getGlobalPortals(clientWorld)) {
-//                    globalPortal.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-//                }
-//            }
-//        }
-//    }
-    
     public GlobalPortalStorage(ServerLevel world_) {
         world = new WeakReference<>(world_);
         data = new ArrayList<>();
     }
-    
+
     public static void onPlayerLoggedIn(ServerPlayer player) {
         MiscHelper.getServer().getAllLevels().forEach(
             world -> {
@@ -144,41 +143,43 @@ public class GlobalPortalStorage extends SavedData {
                 }
             }
         );
-        
+
     }
-    
+
     public static Packet<ClientCommonPacketListener> createSyncPacket(
         ServerLevel world, GlobalPortalStorage storage
-    ) { // TODO @Nick1st Check
+    ) {
+        CompoundTag tag = new CompoundTag();
+        storage.saveToTag(tag);
         return new ClientboundCustomPayloadPacket(
                 new ImmPtlNetworking.GlobalPortalSyncPacket(
                         PortalAPI.serverDimKeyToInt(world.getServer(), world.dimension()),
-                        storage.save(new CompoundTag(), world.registryAccess())));
+                        tag));
     }
-    
+
     public void onDataChanged() {
         setDirty(true);
-        
+
         shouldReSync = true;
     }
-    
+
     public void removePortal(Portal portal) {
         data.remove(portal);
         portal.remove(Entity.RemovalReason.KILLED);
         onDataChanged();
     }
-    
+
     public void addPortal(Portal portal) {
         Validate.isTrue(!data.contains(portal));
-        
+
         Validate.isTrue(portal.isPortalValid());
-        
+
         portal.isGlobalPortal = true;
         portal.myUnsetRemoved();
         data.add(portal);
         onDataChanged();
     }
-    
+
     public void removePortals(Predicate<Portal> predicate) {
         data.removeIf(portal -> {
             final boolean shouldRemove = predicate.test(portal);
@@ -189,7 +190,7 @@ public class GlobalPortalStorage extends SavedData {
         });
         onDataChanged();
     }
-    
+
     private void syncToAllPlayers() {
         ServerLevel currWorld = world.get();
         Validate.notNull(currWorld);
@@ -198,43 +199,43 @@ public class GlobalPortalStorage extends SavedData {
             player -> player.connection.send(packet)
         );
     }
-    
+
     public void fromNbt(CompoundTag tag) {
-        
+
         ServerLevel currWorld = world.get();
         Validate.notNull(currWorld, "world is null");
 
         List<Portal> newData = getPortalsFromTag(tag, currWorld);
         data = newData;
-        
+
         if (tag.contains("version")) {
-            version = tag.getInt("version");
+            version = tag.getIntOr("version", 1);
         }
-        
+
         if (tag.contains("bedrockReplacement")) {
             bedrockReplacement = NbtUtils.readBlockState(
                 currWorld.holderLookup(Registries.BLOCK),
-                tag.getCompound("bedrockReplacement")
+                tag.getCompoundOrEmpty("bedrockReplacement")
             );
         }
         else {
             bedrockReplacement = null;
         }
-        
+
         clearAbnormalPortals(currWorld.getServer());
     }
-    
+
     static List<Portal> getPortalsFromTag(
             CompoundTag tag,
             Level currWorld
     ) {
         /**{@link CompoundTag#getType()}*/
-        ListTag listTag = tag.getList("data", 10);
-        
+        ListTag listTag = tag.getListOrEmpty("data");
+
         List<Portal> newData = new ArrayList<>();
-        
+
         for (int i = 0; i < listTag.size(); i++) {
-            CompoundTag compoundTag = listTag.getCompound(i);
+            CompoundTag compoundTag = listTag.getCompoundOrEmpty(i);
             Portal e = readPortalFromTag(currWorld, compoundTag);
             if (e != null) {
                 newData.add(e);
@@ -245,142 +246,128 @@ public class GlobalPortalStorage extends SavedData {
         }
         return newData;
     }
-    
+
     private static Portal readPortalFromTag(Level currWorld, CompoundTag compoundTag) {
-        ResourceLocation entityId = McHelper.newResourceLocation(compoundTag.getString("entity_type"));
-        EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.get(entityId);
-        
-        Entity e = entityType.create(currWorld);
-        e.load(compoundTag);
-        
+        Identifier entityId = McHelper.newIdentifier(compoundTag.getStringOr("entity_type", ""));
+        EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.getValue(entityId);
+
+        if (entityType == null) {
+            LOGGER.error("Unknown entity type: {}", entityId);
+            return null;
+        }
+
+        Entity e = entityType.create(currWorld, net.minecraft.world.entity.EntitySpawnReason.LOAD);
+
+        ProblemReporter.Collector problemReporter = new ProblemReporter.Collector(ProblemReporter.Collector.EMPTY_ROOT);
+        e.load(TagValueInput.create(problemReporter, currWorld.registryAccess(), compoundTag));
+
         ((Portal) e).isGlobalPortal = true;
-        
+
         // normal portals' bounding boxes are limited
         // update to non-limited bounding box
         ((Portal) e).updateCache();
-        
+
         return (Portal) e;
     }
-    
-    @Override
-    public @NotNull CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+
+    public CompoundTag saveToTag(CompoundTag tag) {
         if (data == null) {
             return tag;
         }
-        
+
         ListTag listTag = new ListTag();
         ServerLevel currWorld = world.get();
         Validate.notNull(currWorld, "world is null");
-        
+
         for (Portal portal : data) {
             Validate.isTrue(portal.level() == currWorld);
             CompoundTag portalTag = new CompoundTag();
-            portal.saveWithoutId(portalTag);
+
+            ProblemReporter.Collector problemReporter = new ProblemReporter.Collector(ProblemReporter.Collector.EMPTY_ROOT);
+            TagValueOutput output = TagValueOutput.createWithContext(problemReporter, currWorld.registryAccess());
+            portal.saveWithoutId(output);
+            // Copy the output tag content into portalTag
+            for (String key : output.output.keySet()) {
+                portalTag.put(key, output.output.get(key));
+            }
+
             portalTag.putString(
                 "entity_type",
                 EntityType.getKey(portal.getType()).toString()
             );
             listTag.add(portalTag);
         }
-        
+
         tag.put("data", listTag);
-        
+
         tag.putInt("version", version);
-        
+
         if (bedrockReplacement != null) {
             tag.put("bedrockReplacement", NbtUtils.writeBlockState(bedrockReplacement));
         }
-        
+
         return tag;
     }
-    
+
     public void tick() {
         if (shouldReSync) {
             syncToAllPlayers();
             shouldReSync = false;
         }
-        
+
         if (version <= 1) {
             upgradeData(world.get());
             version = 2;
             setDirty(true);
         }
     }
-    
+
     public void clearAbnormalPortals(MinecraftServer server) {
         data.removeIf(e -> {
             ResourceKey<Level> dimensionTo = ((Portal) e).getDestDim();
             if (server.getLevel(dimensionTo) == null) {
-                LOGGER.error("Missing Dimension for global portal {}", dimensionTo.location());
+                LOGGER.error("Missing Dimension for global portal {}", dimensionTo.identifier());
                 return true;
             }
             return false;
         });
     }
-    
+
     private static void upgradeData(ServerLevel world) {
         //removed
     }
 
-    // TODO @Nick1st - Actually sync
-    // @Nick1st - Moved to client class
-//    @Environment(EnvType.CLIENT)
-//    public static void receiveGlobalPortalSync(ResourceKey<Level> dimension, CompoundTag compoundTag) {
-//        ClientLevel world = ClientWorldLoader.getWorld(dimension);
-//
-//        List<Portal> oldGlobalPortals = ((IEClientWorld) world).ip_getGlobalPortals();
-//        if (oldGlobalPortals != null) {
-//            for (Portal p : oldGlobalPortals) {
-//                p.remove(Entity.RemovalReason.KILLED);
-//            }
-//        }
-//
-//        List<Portal> newPortals = getPortalsFromTag(compoundTag, world);
-//        for (Portal p : newPortals) {
-//            p.myUnsetRemoved();
-//            p.isGlobalPortal = true;
-//
-//            Validate.isTrue(p.isPortalValid());
-//
-//            ClientWorldLoader.getWorld(p.getDestDim());
-//        }
-//
-//        ((IEClientWorld) world).ip_setGlobalPortals(newPortals);
-//
-//        LOGGER.info("Global Portals Updated {}", dimension.location());
-//    }
-    
     public static void convertNormalPortalIntoGlobalPortal(Portal portal) {
         Validate.isTrue(!portal.getIsGlobal());
         Validate.isTrue(!portal.level().isClientSide());
-        
+
         // global portal can only be square
         portal.setPortalShapeToDefault();
-        
+
         portal.remove(Entity.RemovalReason.KILLED);
-        
+
         Portal newPortal = McHelper.copyEntity(portal);
-        
+
         get(((ServerLevel) portal.level())).addPortal(newPortal);
     }
-    
+
     public static void convertGlobalPortalIntoNormalPortal(Portal portal) {
         Validate.isTrue(portal.getIsGlobal());
         Validate.isTrue(!portal.level().isClientSide());
-        
+
         get(((ServerLevel) portal.level())).removePortal(portal);
-        
+
         Portal newPortal = McHelper.copyEntity(portal);
-        
+
         McHelper.spawnServerEntity(newPortal);
     }
-    
+
     private void onServerClose() {
         for (Portal portal : data) {
             portal.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
         }
     }
-    
+
     @NotNull
     public static List<Portal> getGlobalPortals(Level world) {
         List<Portal> result;

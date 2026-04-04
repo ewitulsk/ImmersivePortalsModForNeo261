@@ -2,21 +2,20 @@ package qouteall.imm_ptl.core.mixin.client;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
-import org.spongepowered.asm.mixin.Final;
+import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Mutable;
-import org.spongepowered.asm.mixin.Shadow;
 import qouteall.imm_ptl.core.ducks.IEAbstractClientPlayer;
 
 @Mixin(AbstractClientPlayer.class)
-public class MixinAbstractClientPlayer implements IEAbstractClientPlayer {
-    @Shadow
-    @Final
-    @Mutable
-    public ClientLevel clientLevel;
-    
+public abstract class MixinAbstractClientPlayer extends Entity implements IEAbstractClientPlayer {
+    // Dummy constructor for extending Entity in mixin
+    private MixinAbstractClientPlayer() {
+        super(null, null);
+    }
+
     @Override
     public void ip_setClientLevel(ClientLevel clientWorld) {
-        clientLevel = clientWorld;
+        // In MC 26.1, the level field is on Entity. Use setLevel to update it.
+        this.setLevel(clientWorld);
     }
 }

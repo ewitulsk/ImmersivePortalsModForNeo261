@@ -2,10 +2,7 @@ package qouteall.imm_ptl.core;
 
 import com.mojang.logging.LogUtils;
 import de.nick1st.imm_ptl.networking.Payloads;
-import me.shedaniel.autoconfig.AutoConfig;
-import me.shedaniel.autoconfig.serializer.GsonConfigSerializer;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.IEventBus;
@@ -33,7 +30,6 @@ import qouteall.imm_ptl.core.network.ImmPtlNetworkConfig;
 import qouteall.imm_ptl.core.network.ImmPtlNetworking;
 import qouteall.imm_ptl.core.network.PacketRedirection;
 import qouteall.imm_ptl.core.platform_specific.IPConfig;
-import qouteall.imm_ptl.core.platform_specific.O_O;
 import qouteall.imm_ptl.core.portal.BreakableMirror;
 import qouteall.imm_ptl.core.portal.EndPortalEntity;
 import qouteall.imm_ptl.core.portal.LoadingIndicatorEntity;
@@ -57,8 +53,6 @@ import qouteall.imm_ptl.core.teleportation.ServerTeleportationManager;
 import qouteall.imm_ptl.peripheral.platform_specific.IPFeatureControl;
 import qouteall.q_misc_util.Helper;
 
-import java.io.File;
-import java.nio.file.Path;
 import java.util.function.BiConsumer;
 
 public class IPModMain {
@@ -66,7 +60,6 @@ public class IPModMain {
     private static final Logger LOGGER = LogUtils.getLogger();
     
     public static void init(IEventBus eventBus) {
-        loadConfig();
         
         Helper.LOGGER.info("Immersive Portals Mod Initializing");
 
@@ -134,28 +127,13 @@ public class IPModMain {
         }
     }
     
-    private static void loadConfig() {
-        // upgrade old config
-        Path gameDir = O_O.getGameDir();
-        File oldConfigFile = gameDir.resolve("config").resolve("immersive_portals_fabric.json").toFile();
-        if (oldConfigFile.exists()) {
-            File dest = gameDir.resolve("config").resolve("immersive_portals.json").toFile();
-            boolean succeeded = oldConfigFile.renameTo(dest);
-            if (succeeded) {
-                Helper.log("Upgraded old config file");
-            }
-            else {
-                Helper.err("Failed to upgrade old config file");
-            }
-        }
-        
+    /**
+     * Called from config events to reload config values.
+     */
+    public static void onConfigLoaded() {
         Helper.log("Loading Immersive Portals config");
-        IPGlobal.configHolder = AutoConfig.register(IPConfig.class, GsonConfigSerializer::new);
-        IPGlobal.configHolder.registerSaveListener((configHolder, ipConfig) -> {
-            ipConfig.onConfigChanged();
-            return InteractionResult.SUCCESS;
-        });
         IPConfig ipConfig = IPConfig.getConfig();
+        ipConfig.loadFromSpec();
         ipConfig.onConfigChanged();
     }
 
@@ -163,9 +141,9 @@ public class IPModMain {
         registerBlocks(registerHelper::register);
     }
 
-    public static void registerBlocks(BiConsumer<ResourceLocation, PortalPlaceholderBlock> regFunc) {
+    public static void registerBlocks(BiConsumer<Identifier, PortalPlaceholderBlock> regFunc) {
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "nether_portal_block"),
+            McHelper.newIdentifier("immersive_portals", "nether_portal_block"),
             PortalPlaceholderBlock.instance
         );
     }
@@ -174,55 +152,55 @@ public class IPModMain {
         registerEntityTypes(registerHelper::register);
     }
 
-    public static void registerEntityTypes(BiConsumer<ResourceLocation, EntityType<?>> regFunc) {
+    public static void registerEntityTypes(BiConsumer<Identifier, EntityType<?>> regFunc) {
 
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "portal"),
+            McHelper.newIdentifier("immersive_portals", "portal"),
             Portal.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "nether_portal_new"),
+            McHelper.newIdentifier("immersive_portals", "nether_portal_new"),
             NetherPortalEntity.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "end_portal"),
+            McHelper.newIdentifier("immersive_portals", "end_portal"),
             EndPortalEntity.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "mirror"),
+            McHelper.newIdentifier("immersive_portals", "mirror"),
             Mirror.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "breakable_mirror"),
+            McHelper.newIdentifier("immersive_portals", "breakable_mirror"),
             BreakableMirror.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "global_tracked_portal"),
+            McHelper.newIdentifier("immersive_portals", "global_tracked_portal"),
             GlobalTrackedPortal.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "border_portal"),
+            McHelper.newIdentifier("immersive_portals", "border_portal"),
             WorldWrappingPortal.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "end_floor_portal"),
+            McHelper.newIdentifier("immersive_portals", "end_floor_portal"),
             VerticalConnectingPortal.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "general_breakable_portal"),
+            McHelper.newIdentifier("immersive_portals", "general_breakable_portal"),
             GeneralBreakablePortal.ENTITY_TYPE
         );
         
         regFunc.accept(
-            McHelper.newResourceLocation("immersive_portals", "loading_indicator"),
+            McHelper.newIdentifier("immersive_portals", "loading_indicator"),
             LoadingIndicatorEntity.entityType
         );
     }

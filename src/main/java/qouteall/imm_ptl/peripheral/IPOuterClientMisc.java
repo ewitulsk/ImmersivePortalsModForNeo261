@@ -63,7 +63,9 @@ public class IPOuterClientMisc {
     }
     
     private static File getStorageFile() {
-        return new File(Minecraft.getInstance().gameDirectory, "imm_ptl_state.json");
+        // In MC 26.1, Minecraft.getInstance() may be null during mod construction.
+        // Use FMLLoader to get the game directory instead.
+        return new File(net.neoforged.fml.loading.FMLLoader.getCurrent().getGameDir().toFile(), "imm_ptl_state.json");
     }
     
     private static void writeToFile(OuterConfig outerConfig) {

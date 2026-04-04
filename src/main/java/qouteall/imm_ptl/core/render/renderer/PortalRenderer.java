@@ -1,9 +1,9 @@
 package qouteall.imm_ptl.core.render.renderer;
 
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.opengl.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.GraphicsPreset;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -62,7 +62,8 @@ public abstract class PortalRenderer {
         }
     }
     
-    public static final Minecraft client = Minecraft.getInstance();
+    // Lazy-initialized: Minecraft instance may not exist during mod loading in MC 26.1
+    public static Minecraft client() { return Minecraft.getInstance(); }
     
     public abstract void onBeforeTranslucentRendering(Matrix4f modelView);
     
@@ -89,20 +90,22 @@ public abstract class PortalRenderer {
     
     protected List<Portal> getPortalsToRender(Matrix4f modelView) {
         Supplier<Frustum> frustumSupplier = Helper.cached(() -> {
+            var cameraState = client().gameRenderer.getGameRenderState()
+                .levelRenderState.cameraRenderState;
             Frustum frustum = new Frustum(
                 modelView,
-                RenderSystem.getProjectionMatrix()
+                new Matrix4f(cameraState.projectionMatrix)
             );
-            
-            Vec3 cameraPos = client.gameRenderer.getMainCamera().getPosition();
+
+            Vec3 cameraPos = client().gameRenderer.getMainCamera().position();
             frustum.prepare(cameraPos.x, cameraPos.y, cameraPos.z);
-            
+
             return frustum;
         });
         
         ObjectArrayList<Portal> renderables = new ObjectArrayList<>();
         
-        ClientLevel world = client.level;
+        ClientLevel world = client().level;
         assert world != null;
         List<Portal> globalPortals = GlobalPortalStorage.getGlobalPortals(world);
         for (Portal globalPortal : globalPortals) {
@@ -110,7 +113,7 @@ public abstract class PortalRenderer {
                 renderables.add(globalPortal);
             }
         }
-        
+
         world.entitiesForRendering().forEach(e -> {
             if (e instanceof Portal portal) {
                 if (!shouldSkipRenderingPortal(portal, frustumSupplier)) {
@@ -130,55 +133,50 @@ public abstract class PortalRenderer {
         if (!portal.isPortalValid()) {
             return true;
         }
-        
+
         // if max portal layer is 0, the invisible portals will be force rendered
         if (!portal.isVisible() && IPGlobal.maxPortalLayer != 0) {
             return true;
         }
-        
+
         if (RenderStates.getRenderedPortalNum() >= IPGlobal.portalRenderLimit) {
             return true;
         }
-        
+
         Vec3 cameraPos = TransformationManager.getIsometricAdjustedCameraPos();
-        
+
         if (!portal.isRoughlyVisibleTo(cameraPos)) {
             return true;
         }
-        
+
         if (PortalRendering.isRendering()) {
             Portal outerPortal = PortalRendering.getRenderingPortal();
-            
             if (outerPortal.cannotRenderInMe(portal)) {
                 return true;
             }
         }
-        
+
         double distance = portal.getDistanceToNearestPointInPortal(cameraPos);
         if (distance > getRenderRange()) {
             return true;
         }
-        
-        if (IPCGlobal.earlyFrustumCullingPortal) {
-            // frustum culling does not work when portal is very close
-            if (distance > 0.1) {
-                Frustum frustum = frustumSupplier.get();
-                if (!frustum.isVisible(portal.getThinBoundingBox())) {
-                    return true;
-                }
-            }
-        }
+
+        // MC 26.1: Frustum culling disabled — the frustum constructed from
+        // viewRotationMatrix + projectionMatrix does not match the actual camera
+        // view in MC 26.1's frame-graph architecture. Portals are still filtered
+        // by isRoughlyVisibleTo() and distance checks above.
+        // TODO: Re-enable once frustum construction is fixed for MC 26.1
 
         if (PortalRendering.isInvalidRecursionRendering(portal)) {
             return true;
         }
-        
+
         boolean predicateTest = NeoForge.EVENT_BUS.post(new PortalRenderingPredicateEvent(portal)).canRender();
         return !predicateTest;
     }
     
     public static double getRenderRange() {
-        double range = client.options.getEffectiveRenderDistance() * 16;
+        double range = client().options.getEffectiveRenderDistance() * 16;
         if (RenderStates.isLaggy || IPGlobal.reducedPortalRendering) {
             range = 16;
         }
@@ -233,7 +231,7 @@ public abstract class PortalRenderer {
     }
     
     private static int getPortalRenderDistance(Portal portal) {
-        int mcRenderDistance = client.options.getEffectiveRenderDistance();
+        int mcRenderDistance = client().options.getEffectiveRenderDistance();
         
         if (portal.getScale() > 2) {
             double radiusBlocks = portal.getDestAreaRadiusEstimation() * 1.4;
@@ -315,7 +313,7 @@ public abstract class PortalRenderer {
             return;
         }
         
-        if (Minecraft.getInstance().options.graphicsMode().get() == GraphicsStatus.FABULOUS) {
+        if (Minecraft.getInstance().options.graphicsPreset().get() == GraphicsPreset.FABULOUS) {
             if (!fabulousWarned) {
                 fabulousWarned = true;
                 CHelper.printChat(Component.translatable("imm_ptl.fabulous_warning"));
@@ -342,7 +340,10 @@ public abstract class PortalRenderer {
         }
         
         switch (IPGlobal.renderMode) {
-            case normal -> switchRenderer(IPCGlobal.rendererUsingStencil);
+            // MC 26.1: the old stencil-in-main-target path is not compatible with the
+            // frame-graph render flow yet. Route normal rendering through the
+            // off-screen framebuffer compositor until the stencil path is rewritten.
+            case normal -> switchRenderer(IPCGlobal.rendererUsingFrameBuffer);
             case compatibility -> switchRenderer(IPCGlobal.rendererUsingFrameBuffer);
             case debug -> switchRenderer(IPCGlobal.rendererDebug);
             case none -> switchRenderer(IPCGlobal.rendererDummy);

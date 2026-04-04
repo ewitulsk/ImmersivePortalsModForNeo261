@@ -21,7 +21,7 @@ public class IPPortingLibCompat {
             Helper.log("Porting Lib is present");
             isPortingLibPresent = true;
             
-            if (FMLEnvironment.dist == Dist.CLIENT) {
+            if (FMLEnvironment.getDist() == Dist.CLIENT) {
                 f_port_lib$stencilEnabled = Helper.noError(
                     () -> RenderTarget.class.getDeclaredField("port_lib$stencilEnabled")
                 );
@@ -56,7 +56,7 @@ public class IPPortingLibCompat {
                     }
                 );
                 renderTarget.resize(
-                    renderTarget.viewWidth, renderTarget.viewHeight, Minecraft.ON_OSX
+                    renderTarget.width, renderTarget.height
                 );
             }
         }

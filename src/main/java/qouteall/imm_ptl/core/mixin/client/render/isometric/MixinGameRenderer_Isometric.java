@@ -8,19 +8,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import qouteall.imm_ptl.core.render.TransformationManager;
 
+// MC 26.1: getProjectionMatrix removed from GameRenderer
+// Projection matrices are now managed via CameraRenderState and GPU buffer slices
 @Mixin(GameRenderer.class)
 public class MixinGameRenderer_Isometric {
-    @Inject(
-        method = "getProjectionMatrix",
-        at = @At("HEAD"),
-        cancellable = true
-    )
-    private void onGetBasicProjectionMatrix(
-        double d,
-        CallbackInfoReturnable<Matrix4f> cir
-    ) {
-        if (TransformationManager.isIsometricView) {
-            cir.setReturnValue(TransformationManager.getIsometricProjection());
-        }
-    }
+    // Isometric view needs reimplementation for MC 26.1
 }

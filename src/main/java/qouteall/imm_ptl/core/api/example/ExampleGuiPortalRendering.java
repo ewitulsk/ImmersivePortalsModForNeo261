@@ -3,8 +3,9 @@ package qouteall.imm_ptl.core.api.example;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -80,7 +81,7 @@ public class ExampleGuiPortalRendering {
         
         ChunkLoader chunkLoader = new ChunkLoader(
             new DimensionalChunkPos(
-                world.dimension(), new ChunkPos(BlockPos.containing(pos))
+                world.dimension(), ChunkPos.containing(BlockPos.containing(pos))
             ),
             8
         );
@@ -108,7 +109,7 @@ public class ExampleGuiPortalRendering {
             if (frameBuffer == null) {
                 // the framebuffer size doesn't matter here
                 // because it will be automatically resized when rendering
-                frameBuffer = new TextureTarget(2, 2, true, true);
+                frameBuffer = new TextureTarget("ImmPtlGuiPortal", 2, 2, true);
             }
             
             Minecraft.getInstance().setScreen(new GuiPortalScreen(dimension, position));
@@ -143,12 +144,12 @@ public class ExampleGuiPortalRendering {
         }
         
         @Override
-        public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
-            super.render(guiGraphics, mouseX, mouseY, delta);
-            
+        public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float delta) {
+            super.extractRenderState(guiGraphics, mouseX, mouseY, delta);
+
             double t1 = CHelper.getSmoothCycles(503);
             double t2 = CHelper.getSmoothCycles(197);
-            
+
             // Determine the camera transformation
             Matrix4f cameraTransformation = new Matrix4f();
             cameraTransformation.identity();
@@ -158,12 +159,12 @@ public class ExampleGuiPortalRendering {
                     t1 * 360
                 ).toMatrix()
             );
-            
+
             // Determine the camera position
             Vec3 cameraPosition = this.viewingPosition.add(
                 new Vec3(Math.cos(t2 * 2 * Math.PI), 0, Math.sin(t2 * 2 * Math.PI)).scale(30)
             );
-            
+
             // Create the world render info
             WorldRenderInfo worldRenderInfo = new WorldRenderInfo.Builder()
                 .setWorld(ClientWorldLoader.getWorld(viewingDimension))
@@ -177,10 +178,10 @@ public class ExampleGuiPortalRendering {
                 .setDoRenderSky(false)
                 .setHasFog(false)
                 .build();
-            
+
             // Ask it to render the world into the framebuffer the next frame
             GuiPortalRendering.submitNextFrameRendering(worldRenderInfo, frameBuffer);
-            
+
             // Draw the framebuffer
             int h = minecraft.getWindow().getHeight();
             int w = minecraft.getWindow().getWidth();
@@ -191,29 +192,25 @@ public class ExampleGuiPortalRendering {
                 (int) (w * 0.2f), (int) (w * 0.8f),
                 (int) (h * 0.2f), (int) (h * 0.8f)
             );
-            
-            guiGraphics.drawCenteredString(
-                this.font, this.title, this.width / 2, 70, 16777215
-            );
         }
-        
+
         @Override
         public boolean isPauseScreen() {
             return false;
         }
-        
+
         // close when E is pressed
         @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-            if (super.keyPressed(keyCode, scanCode, modifiers)) {
+        public boolean keyPressed(KeyEvent event) {
+            if (super.keyPressed(event)) {
                 return true;
             }
-            
-            if (minecraft.options.keyInventory.matches(keyCode, scanCode)) {
+
+            if (minecraft.options.keyInventory.matches(event)) {
                 this.onClose();
                 return true;
             }
-            
+
             return false;
         }
     }

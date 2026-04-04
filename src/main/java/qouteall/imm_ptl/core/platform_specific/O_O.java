@@ -4,7 +4,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -17,7 +17,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLLoader;
-import net.neoforged.fml.loading.FMLPaths;
+// FMLPaths removed in 21.9 - use FMLLoader.getCurrent().getGameDir()
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.apache.maven.artifact.versioning.ArtifactVersion;
@@ -57,7 +57,7 @@ public class O_O {
     }
     
     public static Path getGameDir() {
-        return FMLPaths.GAMEDIR.get();
+        return FMLLoader.getCurrent().getGameDir();
     }
     
     private static final BlockState obsidianState = Blocks.OBSIDIAN.defaultBlockState();
@@ -81,7 +81,7 @@ public class O_O {
     }
     
     public static boolean isDedicatedServer() {
-        return FMLEnvironment.dist == Dist.DEDICATED_SERVER;
+        return FMLEnvironment.getDist() == Dist.DEDICATED_SERVER;
     }
     
     public static void postPortalSpawnEventForge(PortalGenInfo info) {
@@ -100,7 +100,7 @@ public class O_O {
     
     @Nullable
     public static String getImmPtlModInfoUrl() {
-        String gameVersion = SharedConstants.getCurrentVersion().getName();
+        String gameVersion = SharedConstants.getCurrentVersion().name();
         
         if (O_O.isForge()) {
             return "https://qouteall.fun/immptl_info/forge-%s.json".formatted(gameVersion);
@@ -145,60 +145,63 @@ public class O_O {
     }
     
     public static @NotNull ImmPtlNetworkConfig.ModVersion getImmPtlVersion() {
-        // TODO @Nick1st
-//        Version version = FabricLoader.getInstance()
-//            .getModContainer("iportal").orElseThrow()
-//            .getMetadata().getVersion();
-//
-//        if (!(version instanceof SemanticVersionImpl semanticVersion)) {
-//            // in dev env, its ${version}
-//            return ImmPtlNetworkConfig.ModVersion.OTHER;
-//        }
-//
-//        if (semanticVersion.getVersionComponentCount() != 3) {
-//            Helper.LOGGER.error(
-//                "immersive portals version {} is not in regular form", semanticVersion
-//            );
-//            return ImmPtlNetworkConfig.ModVersion.OTHER;
-//        }
-//
-//        return new ImmPtlNetworkConfig.ModVersion(
-//            semanticVersion.getVersionComponent(0),
-//            semanticVersion.getVersionComponent(1),
-//            semanticVersion.getVersionComponent(2)
-//        );
-        return new ImmPtlNetworkConfig.ModVersion(
-                1, 0, 0
-        );
+        String versionStr = getImmPtlVersionStr();
+
+        if (versionStr.isEmpty() || versionStr.equals("unknown")) {
+            // in dev env, version may be ${version}
+            return ImmPtlNetworkConfig.ModVersion.OTHER;
+        }
+
+        try {
+            // strip any qualifier (e.g. "-beta") for parsing
+            String base = versionStr.split("-")[0];
+            String[] parts = base.split("\\.");
+            if (parts.length != 3) {
+                Helper.LOGGER.error(
+                    "immersive portals version {} is not in regular form", versionStr
+                );
+                return ImmPtlNetworkConfig.ModVersion.OTHER;
+            }
+            return new ImmPtlNetworkConfig.ModVersion(
+                Integer.parseInt(parts[0]),
+                Integer.parseInt(parts[1]),
+                Integer.parseInt(parts[2])
+            );
+        }
+        catch (NumberFormatException e) {
+            Helper.LOGGER.error("Failed to parse immersive portals version: {}", versionStr);
+            return ImmPtlNetworkConfig.ModVersion.OTHER;
+        }
     }
-    
+
     public static String getImmPtlVersionStr() {
-        // TODO @Nick1st
-//        return FabricLoader.getInstance()
-//            .getModContainer("iportal").orElseThrow()
-//            .getMetadata().getVersion().toString();
-        return "";
+        return ModList.get().getModContainerById("immersive_portals")
+            .map(c -> c.getModInfo().getVersion().toString())
+            .orElse("unknown");
     }
-    
+
     public static boolean shouldUpdateImmPtl(String latestReleaseVersion) {
-        // TODO @Nick1st
-//        if (FabricLoader.getInstance().isDevelopmentEnvironment()) {
-//            return false;
-//        }
-//
-//        Version currentVersion = FabricLoader.getInstance()
-//            .getModContainer("iportal").get().getMetadata().getVersion();
-//        try {
-//            Version latestVersion = Version.parse(latestReleaseVersion);
-//
-//            if (latestVersion.compareTo(currentVersion) > 0) {
-//                return true;
-//            }
-//        }
-//        catch (VersionParsingException e) {
-//            e.printStackTrace();
-//        }
-        
+        if (!FMLEnvironment.isProduction()) {
+            return false;
+        }
+
+        String currentVersionStr = getImmPtlVersionStr();
+        if (currentVersionStr.equals("unknown")) {
+            return false;
+        }
+
+        try {
+            ArtifactVersion currentVersion = new DefaultArtifactVersion(currentVersionStr);
+            ArtifactVersion latestVersion = new DefaultArtifactVersion(latestReleaseVersion);
+
+            if (latestVersion.compareTo(currentVersion) > 0) {
+                return true;
+            }
+        }
+        catch (Exception e) {
+            e.printStackTrace();
+        }
+
         return false;
     }
     
@@ -211,7 +214,7 @@ public class O_O {
     }
     
     @Nullable
-    public static ResourceLocation getModIconLocation(String modid) {
+    public static Identifier getModIconLocation(String modid) {
         // TODO @Nick1st - Fix this
         return null;
 //        String path = FabricLoader.getInstance().getModContainer(modid)
@@ -237,12 +240,16 @@ public class O_O {
 //        if (parts.length != 2) {
 //            return null;
 //        }
-//        return McHelper.newResourceLocation(parts[0], parts[1]);
+//        return McHelper.newIdentifier(parts[0], parts[1]);
     }
     
     @Nullable
     public static String getModName(String modid) {
-        return FMLLoader.getLoadingModList().getModFileById(modid).getMods().stream().findFirst().get().getDisplayName();
+        try {
+            return net.neoforged.fml.ModList.get().getModContainerById(modid).map(c -> c.getModInfo().getDisplayName()).orElse(modid);
+        } catch (Exception e) {
+            return modid;
+        }
     }
     
     // most quilt installations use quilted fabric api
@@ -261,6 +268,6 @@ public class O_O {
     }
     
     public static boolean isDevEnv() {
-        return !FMLEnvironment.production;
+        return !FMLEnvironment.isProduction();
     }
 }

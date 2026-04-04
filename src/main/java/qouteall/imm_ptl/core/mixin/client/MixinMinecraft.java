@@ -10,6 +10,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
@@ -55,9 +56,6 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
     
     @Shadow
     private static int fps;
-    
-    @Shadow
-    public abstract ProfilerFiller getProfiler();
     
     @Shadow
     @Nullable
@@ -128,7 +126,7 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
         )
     )
     private void onAfterClientTick(CallbackInfo ci) {
-        getProfiler().push("imm_ptl_client_tick");
+        Profiler.get().push("imm_ptl_client_tick");
         
         // including ticking remote worlds
         ClientWorldLoader.tick();
@@ -141,18 +139,15 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
 
         NeoForge.EVENT_BUS.post(new IPGlobal.PostClientTickEvent());
         
-        getProfiler().pop();
+        Profiler.get().pop();
     }
     
+    // Performance monitor update - use tick method instead of runTick (which is private/inaccessible)
     @Inject(
-        method = "Lnet/minecraft/client/Minecraft;runTick(Z)V",
-        at = @At(
-            value = "FIELD",
-            target = "Lnet/minecraft/client/Minecraft;fps:I",
-            shift = At.Shift.AFTER
-        )
+        method = "tick",
+        at = @At("RETURN")
     )
-    private void onSnooperUpdate(boolean tick, CallbackInfo ci) {
+    private void onSnooperUpdate(CallbackInfo ci) {
         ClientPerformanceMonitor.updateEverySecond(fps);
     }
     
@@ -189,7 +184,7 @@ public abstract class MixinMinecraft implements IEMinecraftClient {
         method = "addInitialScreens",
         at = @At("RETURN")
     )
-    private void onAddInitialScreens(List<Function<Runnable, Screen>> output, CallbackInfo ci) {
+    private void onAddInitialScreens(List<Function<Runnable, Screen>> output, CallbackInfoReturnable<Boolean> cir) {
         IPConfig config = IPConfig.getConfig();
         if (!config.initialScreenShown) {
             output.add(IPortalInitialScreen::new);

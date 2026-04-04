@@ -9,7 +9,7 @@ import org.lwjgl.opengl.GL30;
 import java.util.function.Consumer;
 
 public class GLResourceCache {
-    public static Minecraft client = Minecraft.getInstance();
+    private static Minecraft client() { return Minecraft.getInstance(); }
     
     private final Consumer<int[]> generator;
     private final IntList bufferIds = new IntArrayList();
@@ -41,7 +41,7 @@ public class GLResourceCache {
     }
     
     private int getExpectedBufferSize() {
-        int viewDistance = client.options.getEffectiveRenderDistance();
+        int viewDistance = client().options.getEffectiveRenderDistance();
         int diameter = viewDistance * 2 + 1;
         
         //every column has 16 sections, every section has 5 layers

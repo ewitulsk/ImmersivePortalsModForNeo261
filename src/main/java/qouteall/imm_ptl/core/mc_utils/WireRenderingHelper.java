@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
@@ -59,7 +58,8 @@ public class WireRenderingHelper {
         float green = ((color >> 8) & 0xff) / 255f;
         float blue = (color & 0xff) / 255f;
         
-        LevelRenderer.renderLineBox(
+        // Inline replacement for removed LevelRenderer.renderLineBox
+        renderLineBox(
             matrixStack,
             vertexConsumer,
             -boxSize / 2,
@@ -73,6 +73,42 @@ public class WireRenderingHelper {
         matrixStack.popPose();
     }
     
+    /**
+     * Replacement for removed LevelRenderer.renderLineBox.
+     * Renders a wireframe box using line segments.
+     */
+    public static void renderLineBox(
+        PoseStack poseStack, VertexConsumer consumer,
+        double x0, double y0, double z0,
+        double x1, double y1, double z1,
+        float red, float green, float blue, float alpha
+    ) {
+        int color = ((int)(alpha * 255) << 24) | ((int)(red * 255) << 16) | ((int)(green * 255) << 8) | (int)(blue * 255);
+        Matrix4f matrix = poseStack.last().pose();
+        Matrix3f normalMatrix = poseStack.last().normal();
+
+        float fx0 = (float) x0, fy0 = (float) y0, fz0 = (float) z0;
+        float fx1 = (float) x1, fy1 = (float) y1, fz1 = (float) z1;
+
+        // Bottom face edges
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx0, fy0, fz0), new Vec3(fx1, fy0, fz0));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx1, fy0, fz0), new Vec3(fx1, fy0, fz1));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx1, fy0, fz1), new Vec3(fx0, fy0, fz1));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx0, fy0, fz1), new Vec3(fx0, fy0, fz0));
+
+        // Top face edges
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx0, fy1, fz0), new Vec3(fx1, fy1, fz0));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx1, fy1, fz0), new Vec3(fx1, fy1, fz1));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx1, fy1, fz1), new Vec3(fx0, fy1, fz1));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx0, fy1, fz1), new Vec3(fx0, fy1, fz0));
+
+        // Vertical edges
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx0, fy0, fz0), new Vec3(fx0, fy1, fz0));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx1, fy0, fz0), new Vec3(fx1, fy1, fz0));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx1, fy0, fz1), new Vec3(fx1, fy1, fz1));
+        putLine(consumer, color, matrix, normalMatrix, new Vec3(fx0, fy0, fz1), new Vec3(fx0, fy1, fz1));
+    }
+
     public static DQuaternion getRandomSmoothRotation(Random random) {
         double time = StableClientTimer.getStableTickTime() + (double) StableClientTimer.getStablePartialTicks();
         

@@ -52,7 +52,7 @@ public class MixinBucketItem {
             Vec3 dest = eyePos.add(viewVector.scale(distance));
             return BlockHitResult.miss(
                 dest,
-                Direction.getNearest(viewVector.x, viewVector.y, viewVector.z),
+                qouteall.q_misc_util.Helper.getDirectionFromDoubles(viewVector.x, viewVector.y, viewVector.z, Direction.NORTH),
                 BlockPos.containing(dest)
             );
         }
