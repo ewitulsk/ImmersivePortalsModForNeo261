@@ -381,6 +381,8 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
             return;
         }
 
+        // Lightweight camera and lightmap setup — these are fast and needed
+        // for correct hand rendering on the teleportation frame.
         mainCamera.setLevel(minecraft.level);
         mainCamera.setEntity(minecraft.player);
         mainCamera.update(deltaTracker);
@@ -391,43 +393,22 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         ip_forceExtractLightmap(partialTick);
         lightmap.render(((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState);
 
-        // MC 26.1: In the new update/extract/render pipeline, update() and extract()
-        // run before render(). Teleportation happens at the HEAD of render(), so the
-        // new LevelRenderer hasn't been updated or had its level extracted yet.
-        // Do it now so the current frame renders the correct dimension's terrain,
-        // entities, and block entities instead of stale data from the old dimension.
-        minecraft.levelRenderer.update(mainCamera);
-        minecraft.levelRenderer.extractLevel(deltaTracker, mainCamera, partialTick);
-
-        // extractLevel() wrote to the new renderer's own LevelRenderState, but
-        // GameRenderer.renderLevel() reads from gameRenderState.levelRenderState
-        // (a different object for secondary renderers). Copy the essential fields.
+        // Share the camera render state with the new renderer's LRS so
+        // submitEntities() uses the correct camera position.
         var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
         var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
-        gameLRS.chunkSectionsToRender = newLRS.chunkSectionsToRender;
-        gameLRS.entityRenderStates.clear();
-        gameLRS.entityRenderStates.addAll(newLRS.entityRenderStates);
-        gameLRS.blockEntityRenderStates.clear();
-        gameLRS.blockEntityRenderStates.addAll(newLRS.blockEntityRenderStates);
-        gameLRS.haveGlowingEntities = newLRS.haveGlowingEntities;
-        gameLRS.blockOutlineRenderState = newLRS.blockOutlineRenderState;
-        gameLRS.blockBreakingRenderStates.clear();
-        gameLRS.blockBreakingRenderStates.addAll(newLRS.blockBreakingRenderStates);
-        gameLRS.gameTime = newLRS.gameTime;
-        gameLRS.cloudColor = newLRS.cloudColor;
-        gameLRS.cloudHeight = newLRS.cloudHeight;
-        // Share the camera render state so the renderer's submitEntities() uses
-        // the correct camera position (same fix as onAfterExtractLevel).
         newLRS.cameraRenderState = gameLRS.cameraRenderState;
+
+        // DO NOT call levelRenderer.update() or extractLevel() here.
+        // These are heavy synchronous operations (terrain culling + entity
+        // extraction) that cause a noticeable frame hitch during teleportation.
+        // In 1.21, the next frame's normal update/extract/render cycle handled
+        // this seamlessly. The onAfterExtractLevel mixin syncs the render state
+        // data each frame, so the first post-teleport frame will have correct
+        // data from the vanilla pipeline without forcing it synchronously.
 
         minecraft.getEntityRenderDispatcher().prepare(mainCamera, minecraft.crosshairPickEntity);
         minecraft.getBlockEntityRenderDispatcher().prepare(mainCamera.position());
-
-        org.slf4j.LoggerFactory.getLogger("ImmPtl").debug(
-            "post-teleport dim={} camPos={}",
-            minecraft.level.dimension().identifier(),
-            mainCamera.position()
-        );
 
         itemInHandRenderer.tick();
     }
