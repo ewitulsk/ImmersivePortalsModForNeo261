@@ -77,10 +77,6 @@ public class ClientTeleportationManager {
     public static boolean isTeleportingFrame = false;
     public static boolean isTicking = false;
 
-    // Set in changePlayerDimension(), consumed by the renderer.
-    // Unlike isTeleportingFrame (which only works when teleportation happens
-    // during render), this persists across tick/render boundaries.
-    public static int portalTransitionFrameSkip = 0;
     
     private static final int teleportLimitPerFrame = 3;
     
@@ -538,11 +534,6 @@ public class ClientTeleportationManager {
         // keep old-dimension values for the rest of the frame.
         gameRenderer.ip_onClientPlayerTeleported(client.getDeltaTracker());
 
-        // Signal renderers to skip ALL world rendering for 1 frame after teleportation.
-        // The stale chunkSectionsToRender causes old-dimension terrain to flash.
-        // Set here (not in manageTeleportation) because teleportation can happen
-        // during a tick, and isTeleportingFrame gets reset before render.
-        portalTransitionFrameSkip = 1;
         
         FogRendererContext.onPlayerTeleport(fromDimension, toDimension);
         

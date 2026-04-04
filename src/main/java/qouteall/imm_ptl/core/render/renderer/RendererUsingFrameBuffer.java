@@ -40,13 +40,6 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
             return;
         }
 
-        // Skip portal rendering for a few frames after dimension change.
-        // portalTransitionFrameSkip is set in changePlayerDimension() and
-        // persists across tick/render boundaries (unlike isTeleportingFrame).
-        if (qouteall.imm_ptl.core.teleportation.ClientTeleportationManager.portalTransitionFrameSkip > 0) {
-            return;
-        }
-
         // Save the model-view matrix. Portal rendering (testShouldRenderPortal →
         // ViewAreaRenderer.renderPortalArea) overwrites it with the view rotation via
         // RenderSystem.getModelViewMatrix().set(). Vanilla's renderItemInHand() expects

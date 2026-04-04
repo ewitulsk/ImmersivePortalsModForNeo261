@@ -84,11 +84,6 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         StableClientTimer.update(
             minecraft.level.getGameTime(), partialTick
         );
-        // Decrement the portal transition frame skip counter (set in changePlayerDimension).
-        if (ClientTeleportationManager.portalTransitionFrameSkip > 0) {
-            ClientTeleportationManager.portalTransitionFrameSkip--;
-        }
-
         ClientPortalAnimationManagement.update(); // must update before teleportation
         ClientTeleportationManager.manageTeleportation(false);
         NeoForge.EVENT_BUS.post(new IPGlobal.PreGameRenderEvent());

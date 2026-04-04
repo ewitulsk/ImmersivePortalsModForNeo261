@@ -36,12 +36,6 @@ public class CrossPortalViewRendering {
         // The player is at the portal boundary — view bobbing can push the camera
         // back through the portal, triggering cross-portal view which renders the
         // OLD dimension as the full scene.
-        // Skip cross-portal view for a few frames after dimension change.
-        // portalTransitionFrameSkip is set in changePlayerDimension() and
-        // persists across tick/render boundaries (unlike isTeleportingFrame).
-        if (ClientTeleportationManager.portalTransitionFrameSkip > 0) {
-            return false;
-        }
         
         Entity cameraEntity = client().getCameraEntity();
         
