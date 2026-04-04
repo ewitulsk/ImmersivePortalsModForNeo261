@@ -70,6 +70,7 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         net.minecraft.util.profiling.Profiler.get().push("ip_pre_total_render");
         IPGlobal.PRE_TOTAL_RENDER_TASK_LIST.processTasks();
         net.minecraft.util.profiling.Profiler.get().pop();
+
         if (minecraft.level == null) {
             return;
         }

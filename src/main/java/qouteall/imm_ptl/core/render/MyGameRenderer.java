@@ -46,6 +46,7 @@ import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 import qouteall.imm_ptl.core.render.context_management.RenderStates;
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 import qouteall.q_misc_util.my_util.LimitedLogger;
+import qouteall.q_misc_util.my_util.Plane;
 
 import java.util.Stack;
 import java.util.function.Consumer;
@@ -375,6 +376,17 @@ public class MyGameRenderer {
             false // useRgss
         );
 
+        // Enable front clipping to hide geometry behind the portal surface.
+        // The clipping plane is at the portal's destination surface, facing the camera.
+        // Shaders have gl_ClipDistance[0] injected by MixinGlDevice_ShaderTransform,
+        // and the uniform is set by MixinGlCommandEncoder_ClipUniform.
+        if (PortalRendering.isRendering()) {
+            var clippingPlane = PortalRendering.getActiveClippingPlane();
+            if (clippingPlane != null) {
+                FrontClipping.setupInnerClipping(clippingPlane, new Matrix4f(), 0);
+            }
+        }
+
         //invoke rendering — call LevelRenderer.renderLevel() directly
         invokeWrapper.accept(() -> {
             net.minecraft.util.profiling.Profiler.get().push("render_portal_content");
@@ -408,10 +420,11 @@ public class MyGameRenderer {
                 chunkSections
             );
 
-            // DEBUG: removed green clear
-
             net.minecraft.util.profiling.Profiler.get().pop();
         });
+
+        // Disable front clipping after portal content rendering
+        FrontClipping.disableClipping();
         
         SodiumInterface.invoker.switchContextWithCurrentWorldRenderer(newSodiumContext);
         
@@ -514,6 +527,67 @@ public class MyGameRenderer {
         // In MC 26.1, Lighting is no longer static. It's an instance class
         // with updateLevel(CardinalLighting.Type) method.
         // The level lighting setup is handled by the render loop automatically.
+    }
+
+    /**
+     * Applies oblique near-plane clipping to the projection matrix.
+     * Modifies the near plane to coincide with the portal surface on the
+     * destination side, clipping all geometry behind it. Based on Eric
+     * Lengyel's technique.
+     *
+     * IMPORTANT: This must be applied AFTER frustum culling (which needs the
+     * original projection) and ONLY to the projection used for rendering.
+     * Applying it before culling makes the frustum degenerate.
+     */
+    private static void applyObliqueNearPlane(
+        org.joml.Matrix4f projection,
+        org.joml.Matrix4f viewRotation,
+        Plane clippingPlane,
+        Vec3 cameraPos
+    ) {
+        Vec3 planeNormal = clippingPlane.normal();
+        Vec3 planePoint = clippingPlane.pos().subtract(cameraPos);
+
+        // Transform clip plane to view space
+        org.joml.Vector4f clipNormalView = new org.joml.Vector4f(
+            (float) planeNormal.x, (float) planeNormal.y, (float) planeNormal.z, 0
+        );
+        org.joml.Matrix4f viewRotInvT = new org.joml.Matrix4f(viewRotation)
+            .invert().transpose();
+        viewRotInvT.transform(clipNormalView);
+
+        org.joml.Vector4f planePointView = new org.joml.Vector4f(
+            (float) planePoint.x, (float) planePoint.y, (float) planePoint.z, 1
+        );
+        viewRotation.transform(planePointView);
+        float d = -(clipNormalView.x * planePointView.x +
+                     clipNormalView.y * planePointView.y +
+                     clipNormalView.z * planePointView.z);
+
+        org.joml.Vector4f clipPlane = new org.joml.Vector4f(
+            clipNormalView.x, clipNormalView.y, clipNormalView.z, d
+        );
+
+        // Lengyel's oblique projection: q = P^{-1} * (sign(C.x), sign(C.y), 1, 1)
+        org.joml.Matrix4f invProj = new org.joml.Matrix4f(projection).invert();
+        org.joml.Vector4f q = new org.joml.Vector4f(
+            Math.signum(clipPlane.x),
+            Math.signum(clipPlane.y),
+            1.0f,
+            1.0f
+        );
+        invProj.transform(q);
+
+        float scale = 2.0f / clipPlane.dot(q);
+        if (Float.isInfinite(scale) || Float.isNaN(scale)) {
+            return; // Degenerate case, skip
+        }
+
+        // Replace the third row of the projection matrix
+        projection.m02(clipPlane.x * scale);
+        projection.m12(clipPlane.y * scale);
+        projection.m22(clipPlane.z * scale + 1.0f);
+        projection.m32(clipPlane.w * scale);
     }
 
 }

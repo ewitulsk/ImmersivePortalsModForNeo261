@@ -33,7 +33,8 @@ public class FrontClipping {
     public static void disableClipping() {
         if (IPGlobal.enableClippingMechanism) {
             if (isClippingEnabled) {
-                GL11.glDisable(GL11.GL_CLIP_PLANE0);
+                // GL_CLIP_DISTANCE0 (0x3000) enables shader-based clipping via gl_ClipDistance[0]
+                GL11.glDisable(0x3000);
                 isClippingEnabled = false;
             }
         }
@@ -42,7 +43,8 @@ public class FrontClipping {
     private static void enableClipping() {
         if (IPGlobal.enableClippingMechanism) {
             if (!isClippingEnabled) {
-                GL11.glEnable(GL11.GL_CLIP_PLANE0);
+                // GL_CLIP_DISTANCE0 (0x3000) enables shader-based clipping via gl_ClipDistance[0]
+                GL11.glEnable(0x3000);
                 isClippingEnabled = true;
             }
         }

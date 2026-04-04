@@ -303,7 +303,7 @@ public class ShaderCodeTransformation {
 
     private static String unquoteYaml(String s) {
         if (s.startsWith("\"") && s.endsWith("\"")) {
-            return s.substring(1, s.length() - 1);
+            return processEscapes(s.substring(1, s.length() - 1));
         }
         if (s.startsWith("'") && s.endsWith("'")) {
             return s.substring(1, s.length() - 1);
@@ -311,13 +311,28 @@ public class ShaderCodeTransformation {
         return s;
     }
 
+    private static String processEscapes(String s) {
+        return s.replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\");
+    }
+
     /**
      * Transform shader code by applying regex-based transformations.
      * Used for injecting clipping plane uniforms and gl_ClipDistance into shaders.
      */
+    private static boolean ip_triedLazyInit = false;
+
     public static String transform(ShaderType shaderType, String shaderId, String inputCode) {
+        // Lazy init: shaders may be compiled before init() is called during
+        // mod setup. The config loads from a classpath resource, so it's
+        // available at any time — no need to wait for mod init.
+        if (configs == null && !ip_triedLazyInit) {
+            ip_triedLazyInit = true;
+            configs = loadConfigFromYaml();
+            if (configs != null) {
+                LOGGER.info("Shader Code Transformation lazy-loaded {} configs", configs.size());
+            }
+        }
         if (configs == null) {
-            LOGGER.info("Shader Transform Skipping {}", shaderId);
             return inputCode;
         }
 

@@ -127,6 +127,8 @@
     "client.render.optimization.MixinLevelRenderer_Clouds",
     "client.render.optimization.MixinSectionBufferBuilderPack",
     "client.render.shader.MixinGameRenderer_Shaders",
+    "client.render.shader.MixinGlDevice_ShaderTransform",
+    "client.render.shader.MixinGlCommandEncoder_ClipUniform",
     "client.sound.MixinClientLevel_Sound",
     "client.sync.IEBlockStatePredictionHandler",
     "client.sync.MixinBlockStatePredictionHandler",
