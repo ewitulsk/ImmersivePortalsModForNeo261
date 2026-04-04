@@ -63,13 +63,9 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
     @Override
     public void prepareRendering() {
         secondaryFrameBuffer.prepare();
-        
+
         GlStateManager._enableDepthTest();
-        
         GL11.glDisable(GL11.GL_STENCIL_TEST);
-    
-        IPPortingLibCompat.setIsStencilEnabled(client().getMainRenderTarget(), false);
-//        ((IEFrameBuffer) client().getMainRenderTarget()).setIsStencilBufferEnabledAndReload(false);
     }
     
     protected void doRenderPortal(
@@ -93,13 +89,19 @@ public class RendererUsingFrameBuffer extends PortalRenderer {
 
         renderPortalContent(portal);
 
+        // Flush shared buffer sources BEFORE restoring the main framebuffer.
+        // The secondary FeatureRenderDispatcher uses the main renderBuffers'
+        // bufferSource (shared). Portal entity equipment (swords, armor, tools)
+        // batches draws in this shared source. Without flushing here, those
+        // draws persist and get flushed during the outer world's endBatch(),
+        // causing nether mob equipment to appear floating in the overworld.
+        client().renderBuffers().bufferSource().endBatch();
+
         ((IEMinecraftClient) client()).ip_setFrameBuffer(oldFrameBuffer);
 
         PortalRendering.popPortalLayer();
 
-        CHelper.enableDepthClamp();
         renderSecondBufferIntoMainBuffer(portal, modelView);
-        CHelper.disableDepthClamp();
     }
     
     @Override

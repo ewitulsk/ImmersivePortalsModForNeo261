@@ -126,7 +126,13 @@ public class MyRenderHelper {
         );
 
         Vec3 cameraPos = CHelper.getCurrentCameraPos();
-        Vec3 originRelativeToCamera = portal.getOriginPos().subtract(cameraPos);
+        // Offset the mesh slightly behind the portal surface (away from the
+        // camera) to prevent z-fighting with the obsidian portal frame blocks.
+        // The portal's content direction points from the portal toward the
+        // destination; its negation points toward the camera from the portal.
+        Vec3 normal = portal.getNormal();
+        Vec3 depthOffset = normal.scale(-0.005); // push slightly away from camera
+        Vec3 originRelativeToCamera = portal.getOriginPos().add(depthOffset).subtract(cameraPos);
 
         TriangleConsumer triangleConsumer = (p0x, p0y, p0z, p1x, p1y, p1z, p2x, p2y, p2z) -> {
             bufferBuilder.addVertex((float) p0x, (float) p0y, (float) p0z);

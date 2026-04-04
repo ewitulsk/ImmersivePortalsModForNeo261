@@ -64,21 +64,17 @@ public class IPRenderPipelines {
      * The fragment shader samples the bound framebuffer texture by screen
      * position, so the portal behaves like a window instead of a textured quad.
      *
-     * Uses LEQUAL depth test (so terrain in front of the portal occludes it)
-     * but writeDepth=false to avoid z-fighting artifacts at portal edges during
-     * fast camera movement. The depth buffer is cleared before hand rendering
-     * anyway, so not writing depth here is safe.
+     * Uses DEFAULT depth test (LEQUAL + writeDepth) so blocks placed in front
+     * of the portal occlude the composite. The portal mesh vertices are offset
+     * slightly behind the portal surface to prevent z-fighting with the frame.
      */
-    public static final DepthStencilState PORTAL_COMPOSITE_DEPTH =
-        new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false);
-
     public static final RenderPipeline PORTAL_AREA_TEXTURED = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
         .withLocation("immersive_portals/pipeline/portal_area_textured")
         .withVertexShader(Identifier.parse("immersive_portals:core/portal_draw_fb_in_area"))
         .withFragmentShader(Identifier.parse("immersive_portals:core/portal_draw_fb_in_area"))
         .withSampler("Sampler0")
         .withVertexFormat(DefaultVertexFormat.POSITION, VertexFormat.Mode.TRIANGLES)
-        .withDepthStencilState(PORTAL_COMPOSITE_DEPTH)
+        .withDepthStencilState(DepthStencilState.DEFAULT)
         .withCull(false)
         .build();
 
