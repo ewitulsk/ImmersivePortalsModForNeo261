@@ -32,10 +32,16 @@ public class CrossPortalViewRendering {
             return false;
         }
 
-        // First-person cross-portal view: when the camera crosses the portal
-        // boundary, render the destination world as the full scene. This was
-        // previously disabled during the 26.1 port due to the overworld-rendering-
-        // over-nether bug, which has since been fixed (levelRenderState sync).
+        // Skip cross-portal view for a few frames after teleportation.
+        // The player is at the portal boundary — view bobbing can push the camera
+        // back through the portal, triggering cross-portal view which renders the
+        // OLD dimension as the full scene.
+        // Skip cross-portal view for a few frames after dimension change.
+        // portalTransitionFrameSkip is set in changePlayerDimension() and
+        // persists across tick/render boundaries (unlike isTeleportingFrame).
+        if (ClientTeleportationManager.portalTransitionFrameSkip > 0) {
+            return false;
+        }
         
         Entity cameraEntity = client().getCameraEntity();
         

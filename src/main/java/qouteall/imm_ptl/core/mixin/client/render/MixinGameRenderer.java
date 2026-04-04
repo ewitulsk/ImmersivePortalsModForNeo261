@@ -84,6 +84,11 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         StableClientTimer.update(
             minecraft.level.getGameTime(), partialTick
         );
+        // Decrement the portal transition frame skip counter (set in changePlayerDimension).
+        if (ClientTeleportationManager.portalTransitionFrameSkip > 0) {
+            ClientTeleportationManager.portalTransitionFrameSkip--;
+        }
+
         ClientPortalAnimationManagement.update(); // must update before teleportation
         ClientTeleportationManager.manageTeleportation(false);
         NeoForge.EVENT_BUS.post(new IPGlobal.PreGameRenderEvent());
@@ -187,10 +192,19 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     private void redirectRenderingWorld(
         GameRenderer gameRenderer, DeltaTracker deltaTracker
     ) {
+        // Skip ALL world rendering for a few frames after dimension change.
+        // The stale chunkSectionsToRender from the old dimension causes terrain
+        // from the wrong dimension to flash on screen. Skipping renderLevel()
+        // entirely lets the framebuffer clear (to fog color) show instead —
+        // a brief fog-colored fade that's much less jarring than a dimension flash.
+        if (ClientTeleportationManager.portalTransitionFrameSkip > 0) {
+            return;
+        }
+
         if (CrossPortalViewRendering.renderCrossPortalView()) {
             return;
         }
-        
+
         gameRenderer.renderLevel(deltaTracker);
     }
     
@@ -393,11 +407,26 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         ip_forceExtractLightmap(partialTick);
         lightmap.render(((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState);
 
-        // Share the camera render state with the new renderer's LRS so
-        // submitEntities() uses the correct camera position.
+        // Sync the new renderer's last-known render state into gameRenderState.
+        // Without this, gameRenderState.levelRenderState still holds OLD dimension
+        // data (chunks, entities) from the extract() phase that ran before teleportation.
+        // The new renderer's state has data from its last use (portal rendering),
+        // which is stale but at least from the CORRECT dimension.
         var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
         var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
         newLRS.cameraRenderState = gameLRS.cameraRenderState;
+        gameLRS.chunkSectionsToRender = newLRS.chunkSectionsToRender;
+        gameLRS.entityRenderStates.clear();
+        gameLRS.entityRenderStates.addAll(newLRS.entityRenderStates);
+        gameLRS.blockEntityRenderStates.clear();
+        gameLRS.blockEntityRenderStates.addAll(newLRS.blockEntityRenderStates);
+        gameLRS.haveGlowingEntities = newLRS.haveGlowingEntities;
+        gameLRS.blockOutlineRenderState = newLRS.blockOutlineRenderState;
+        gameLRS.blockBreakingRenderStates.clear();
+        gameLRS.blockBreakingRenderStates.addAll(newLRS.blockBreakingRenderStates);
+        gameLRS.gameTime = newLRS.gameTime;
+        gameLRS.cloudColor = newLRS.cloudColor;
+        gameLRS.cloudHeight = newLRS.cloudHeight;
 
         // DO NOT call levelRenderer.update() or extractLevel() here.
         // These are heavy synchronous operations (terrain culling + entity
