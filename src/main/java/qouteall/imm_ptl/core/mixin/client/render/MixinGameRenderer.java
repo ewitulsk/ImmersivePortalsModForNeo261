@@ -192,15 +192,6 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
     private void redirectRenderingWorld(
         GameRenderer gameRenderer, DeltaTracker deltaTracker
     ) {
-        // Skip ALL world rendering for a few frames after dimension change.
-        // The stale chunkSectionsToRender from the old dimension causes terrain
-        // from the wrong dimension to flash on screen. Skipping renderLevel()
-        // entirely lets the framebuffer clear (to fog color) show instead —
-        // a brief fog-colored fade that's much less jarring than a dimension flash.
-        if (ClientTeleportationManager.portalTransitionFrameSkip > 0) {
-            return;
-        }
-
         if (CrossPortalViewRendering.renderCrossPortalView()) {
             return;
         }
@@ -407,11 +398,16 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         ip_forceExtractLightmap(partialTick);
         lightmap.render(((GameRenderer) (Object) this).getGameRenderState().lightmapRenderState);
 
-        // Sync the new renderer's last-known render state into gameRenderState.
-        // Without this, gameRenderState.levelRenderState still holds OLD dimension
-        // data (chunks, entities) from the extract() phase that ran before teleportation.
-        // The new renderer's state has data from its last use (portal rendering),
-        // which is stale but at least from the CORRECT dimension.
+        // Re-run the extract phase for the new dimension. In 1.21, camera.setup()
+        // ran INSIDE renderLevel(), so the teleportation frame always had fresh
+        // data. In 26.1, extract() runs before render() — creating stale data.
+        // These calls have a ~10-30ms cost, but 1.21 had the same cost (hidden
+        // by seamless visuals). The brief frame time spike is invisible to the
+        // user compared to the dimension flash that occurs without it.
+        minecraft.levelRenderer.update(mainCamera);
+        minecraft.levelRenderer.extractLevel(deltaTracker, mainCamera, partialTick);
+
+        // Sync the new renderer's freshly-extracted state into gameRenderState.
         var gameLRS = ((GameRenderer) (Object) this).getGameRenderState().levelRenderState;
         var newLRS = ((qouteall.imm_ptl.core.ducks.IEWorldRenderer) minecraft.levelRenderer).ip_getLevelRenderState();
         newLRS.cameraRenderState = gameLRS.cameraRenderState;
@@ -427,14 +423,6 @@ public abstract class MixinGameRenderer implements IEGameRenderer {
         gameLRS.gameTime = newLRS.gameTime;
         gameLRS.cloudColor = newLRS.cloudColor;
         gameLRS.cloudHeight = newLRS.cloudHeight;
-
-        // DO NOT call levelRenderer.update() or extractLevel() here.
-        // These are heavy synchronous operations (terrain culling + entity
-        // extraction) that cause a noticeable frame hitch during teleportation.
-        // In 1.21, the next frame's normal update/extract/render cycle handled
-        // this seamlessly. The onAfterExtractLevel mixin syncs the render state
-        // data each frame, so the first post-teleport frame will have correct
-        // data from the vanilla pipeline without forcing it synchronously.
 
         minecraft.getEntityRenderDispatcher().prepare(mainCamera, minecraft.crosshairPickEntity);
         minecraft.getBlockEntityRenderDispatcher().prepare(mainCamera.position());
